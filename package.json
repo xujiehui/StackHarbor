@@ -1,0 +1,34 @@
+{
+  "name": "stackharbor-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "start": "npm --prefix apps/stackharbor-desktop start",
+    "build:desktop": "npm --prefix apps/stackharbor-desktop run build:renderer",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint packages apps",
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:api": "node scripts/check-api.mjs",
+    "test": "npm run test:desktop && npm run test:contracts",
+    "test:desktop": "npm --prefix apps/stackharbor-desktop test",
+    "test:contracts": "node --test scripts/*.test.mjs",
+    "dist:mac-intel": "npm --prefix apps/stackharbor-desktop run dist:mac-intel",
+    "dist:mac-intel:dir": "npm --prefix apps/stackharbor-desktop run dist:mac-intel:dir",
+    "install:mac-intel": "bash scripts/build-and-install-mac-intel.sh",
+    "mock": "node scripts/mock-server.mjs"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@multica/eslint-config": "workspace:*",
+    "eslint": "^10.17.0",
+    "openapi-typescript": "^7.13.0",
+    "turbo": "^2.11.17",
+    "typescript": "catalog:",
+    "typescript-eslint": "^8.76.0",
+    "ws": "^8.23.4"
+  }
+}

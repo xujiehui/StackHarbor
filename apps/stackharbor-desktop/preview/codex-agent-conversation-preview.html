@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StackHarbor · 归栈 Codex Agent 对话预览</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --canvas: #0e1116;
+      --sidebar: #14181e;
+      --panel: #171c23;
+      --panel-raised: #1d232c;
+      --panel-soft: #202731;
+      --line: #2b333e;
+      --line-strong: #3a4552;
+      --text: #f1f4f7;
+      --muted: #9ba6b2;
+      --quiet: #697482;
+      --accent: #8fd3a3;
+      --accent-fill: #193526;
+      --blue: #86b8e8;
+      --blue-fill: #172b41;
+      --warning: #e7c47b;
+      --warning-fill: #3a2f1a;
+      --danger: #ef9a9a;
+      --shadow: 0 18px 45px rgb(0 0 0 / 18%);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 980px; min-height: 100vh; color: var(--text); background: var(--canvas); font-size: 13px; }
+    button, input, textarea, select { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .app { display: grid; grid-template-rows: 58px minmax(0, 1fr); min-height: 100vh; }
+    .topbar { display: flex; align-items: center; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--sidebar); }
+    .brand { display: flex; align-items: center; gap: 10px; width: 190px; font-size: 15px; font-weight: 700; letter-spacing: .02em; }
+    .brand-mark, .agent-mark { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid #2c5a40; border-radius: 8px; color: var(--accent); background: var(--accent-fill); }
+    .brand-mark::before, .agent-mark::before { content: "✦"; font-size: 14px; }
+    .project-picker { display: flex; align-items: center; gap: 8px; width: 290px; min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); }
+    .project-picker::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .project-picker span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .project-picker small { margin-left: auto; color: var(--quiet); }
+    .topbar-spacer { flex: 1; }
+    .status-pill, .mode-pill, .context-chip, .action-button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; }
+    .status-pill { padding: 6px 9px; border-color: #2c5a40; color: var(--accent); background: var(--accent-fill); font-size: 11px; }
+    .status-pill::before, .status-dot { content: ""; width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--accent); }
+    .avatar { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text); background: var(--panel-raised); font-size: 11px; font-weight: 700; }
+    .workspace { display: grid; grid-template-columns: 246px minmax(0, 1fr); min-height: 0; }
+    .conversation-sidebar { display: flex; flex-direction: column; min-width: 0; padding: 18px 12px 14px; border-right: 1px solid var(--line); background: var(--sidebar); }
+    .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 8px 14px; }
+    .eyebrow { display: block; margin-bottom: 4px; color: var(--quiet); font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; }
+    .sidebar-heading h1 { margin: 0; font-size: 14px; }
+    .new-button { min-height: 29px; padding: 0 9px; border: 1px solid #2c5a40; border-radius: 6px; color: var(--accent); background: var(--accent-fill); font-size: 11px; }
+    .new-button:hover { border-color: var(--accent); background: #214631; }
+    .search-box { display: flex; align-items: center; gap: 8px; min-height: 34px; margin-bottom: 14px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--muted); }
+    .search-box input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--text); background: transparent; font-size: 12px; }
+    .search-box input::placeholder { color: var(--quiet); }
+    .list-label { display: flex; justify-content: space-between; margin: 0 10px 7px; color: var(--quiet); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .list-count { padding: 1px 5px; border-radius: 4px; background: var(--panel-soft); font: 10px ui-monospace, monospace; }
+    .conversation-list { display: grid; gap: 3px; overflow: auto; }
+    .conversation-item { display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 10px; border: 1px solid transparent; border-radius: 8px; color: var(--muted); background: transparent; text-align: left; }
+    .conversation-item:hover { background: var(--panel); color: var(--text); }
+    .conversation-item.active { border-color: #2c5a40; color: var(--text); background: var(--accent-fill); }
+    .conversation-item::before { content: ""; width: 7px; height: 7px; flex: 0 0 auto; margin-top: 4px; border-radius: 50%; background: var(--quiet); }
+    .conversation-item.active::before { background: var(--accent); }
+    .conversation-item-copy { display: grid; gap: 4px; min-width: 0; }
+    .conversation-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+    .conversation-item-meta { color: var(--quiet); font-size: 10px; }
+    .sidebar-fill { flex: 1; min-height: 20px; }
+    .project-card { padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .project-card-title { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+    .project-card-title::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .project-card p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .local-status { display: flex; align-items: center; gap: 7px; margin: 12px 8px 0; color: var(--quiet); font-size: 10px; }
+    .main { display: grid; grid-template-rows: 72px minmax(0, 1fr); min-width: 0; min-height: 0; }
+    .session-header { display: flex; align-items: center; gap: 11px; padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--panel); }
+    .session-title { min-width: 0; }
+    .session-title h2 { overflow: hidden; margin: 0 0 4px; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+    .session-subtitle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+    .session-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .mode-pill { padding: 6px 9px; border-color: #274a6b; color: var(--blue); background: var(--blue-fill); font-size: 11px; }
+    .ghost-button { min-height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); background: var(--panel-raised); font-size: 11px; }
+    .ghost-button:hover { border-color: var(--line-strong); color: var(--text); }
+    .more-button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
+    .main-body { display: grid; grid-template-columns: minmax(0, 1fr) 292px; gap: 18px; min-height: 0; padding: 18px 20px; overflow: hidden; }
+    .chat-column { display: grid; grid-template-rows: 28px minmax(0, 1fr) auto; min-width: 0; min-height: 0; padding: 0 12px; }
+    .date-divider { color: var(--quiet); font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-align: center; }
+    .message-list { display: flex; flex-direction: column; gap: 22px; min-height: 0; padding: 12px 0 20px; overflow: auto; scroll-behavior: smooth; }
+    .message { display: flex; align-items: flex-start; gap: 11px; max-width: 780px; }
+    .message.user { align-self: flex-end; flex-direction: row-reverse; max-width: 620px; }
+    .message-avatar { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 auto; border: 1px solid var(--line-strong); border-radius: 8px; color: var(--muted); background: var(--panel-raised); font-size: 11px; font-weight: 700; }
+    .message.agent .message-avatar { border-color: #2c5a40; color: var(--accent); background: var(--accent-fill); font-size: 15px; }
+    .message.user .message-avatar { border-color: #274a6b; color: var(--blue); background: var(--blue-fill); }
+    .message-content { min-width: 0; }
+    .message-meta { display: flex; align-items: center; gap: 9px; margin: 1px 0 5px; color: var(--text); font-size: 12px; font-weight: 600; }
+    .message-meta span { color: var(--quiet); font-size: 10px; font-weight: 400; }
+    .message p { margin: 0; color: var(--text); font-size: 13px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .message.user .message-content { padding: 11px 14px; border: 1px solid #274a6b; border-radius: 11px 4px 11px 11px; background: var(--blue-fill); }
+    .message.user .message-meta { justify-content: flex-end; }
+    .message.user .message-content p { color: #dceafa; }
+    .plan-card { margin-top: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+    .plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--accent); font-size: 11px; font-weight: 650; }
+    .plan-heading span:last-child { color: var(--quiet); font-size: 10px; }
+    .plan-card p { color: var(--muted); font-size: 11px; }
+    .message-tools { display: flex; gap: 5px; margin-top: 8px; }
+    .message-tools button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 5px; border: 0; color: var(--quiet); background: transparent; font-size: 10px; }
+    .message-tools button:hover { color: var(--accent); }
+    .quick-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .action-button { min-height: 29px; padding: 0 9px; color: var(--muted); background: var(--panel-raised); font-size: 11px; }
+    .action-button.primary { border-color: var(--accent); color: var(--canvas); background: var(--accent); font-weight: 650; }
+    .action-button:hover { border-color: var(--line-strong); color: var(--text); }
+    .action-button.primary:hover { color: var(--canvas); background: #a4e3b5; }
+    .composer { padding: 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--panel); box-shadow: var(--shadow); }
+    .composer:focus-within { border-color: var(--line-strong); }
+    .composer textarea { display: block; width: 100%; min-height: 70px; max-height: 180px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 8px; outline: 0; resize: vertical; color: var(--text); background: var(--panel-raised); line-height: 1.55; }
+    .composer textarea::placeholder { color: var(--quiet); }
+    .composer-toolbar { display: flex; align-items: center; gap: 7px; margin-top: 10px; }
+    .context-chip { min-height: 27px; padding: 0 8px; color: var(--muted); background: var(--panel-raised); font-size: 10px; }
+    .context-chip.safe { color: var(--accent); border-color: #2c5a40; background: var(--accent-fill); }
+    .composer-spacer { flex: 1; }
+    .send-button { min-height: 30px; padding: 0 10px; border: 1px solid var(--accent); border-radius: 6px; color: var(--canvas); background: var(--accent); font-size: 11px; font-weight: 650; }
+    .send-button:hover { background: #a4e3b5; }
+    .composer-hint { display: flex; justify-content: space-between; margin-top: 8px; color: var(--quiet); font-size: 10px; }
+    .context-rail { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: auto; }
+    .rail-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 13px; font-weight: 650; }
+    .rail-heading button { border: 0; color: var(--muted); background: transparent; }
+    .rail-section { padding: 14px 0; border-top: 1px solid var(--line); }
+    .rail-section:first-of-type { border-top: 0; padding-top: 0; }
+    .rail-label { margin-bottom: 10px; color: var(--quiet); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .safe-list, .agent-list { display: grid; gap: 9px; }
+    .safe-row, .agent-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; }
+    .safe-row strong { display: flex; align-items: center; gap: 7px; color: var(--text); font-weight: 500; }
+    .safe-row strong::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+    .agent-row span:last-child { color: var(--text); font-weight: 500; text-align: right; }
+    .next-list { display: grid; gap: 8px; }
+    .next-card { padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-raised); text-align: left; }
+    .next-card:hover { border-color: var(--line-strong); }
+    .next-card strong { display: block; margin-bottom: 3px; font-size: 11px; }
+    .next-card span { color: var(--quiet); font-size: 10px; line-height: 1.4; }
+    .rail-footnote { margin-top: 20px; color: var(--quiet); font-size: 10px; line-height: 1.5; }
+    .empty-state { display: grid; place-items: center; align-content: center; min-height: 280px; text-align: center; }
+    .empty-state .agent-mark { width: 46px; height: 46px; margin-bottom: 14px; border-radius: 12px; }
+    .empty-state strong { margin-bottom: 8px; font-size: 15px; }
+    .empty-state p { max-width: 380px; margin: 0; color: var(--muted); line-height: 1.6; }
+    @media (max-width: 1150px) {
+      body { min-width: 760px; }
+      .main-body { grid-template-columns: minmax(0, 1fr); }
+      .context-rail { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark"></span><span title="归栈">StackHarbor</span></div>
+      <button class="project-picker" type="button"><span>stackharbor-desktop</span><small>⌄</small></button>
+      <span class="topbar-spacer"></span>
+      <span class="status-pill">本地模式</span>
+      <span class="avatar">X</span>
+    </header>
+
+    <div class="workspace">
+      <aside class="conversation-sidebar">
+        <div class="sidebar-heading">
+          <div><span class="eyebrow">AGENT WORKSPACE</span><h1>对话</h1></div>
+          <button class="new-button" id="newConversation" type="button">+ 新对话</button>
+        </div>
+        <label class="search-box"><span aria-hidden="true">⌕</span><input id="conversationSearch" type="search" placeholder="搜索对话" aria-label="搜索对话"></label>
+        <div class="list-label"><span>最近对话</span><span class="list-count" id="conversationCount">4</span></div>
+        <div class="conversation-list" id="conversationList">
+          <button class="conversation-item active" type="button" data-title="重构 AI 对话界面"><span class="conversation-item-copy"><span class="conversation-item-title">重构 AI 对话界面</span><span class="conversation-item-meta">刚刚 · 4 条消息</span></span></button>
+          <button class="conversation-item" type="button" data-title="优化执行队列体验"><span class="conversation-item-copy"><span class="conversation-item-title">优化执行队列体验</span><span class="conversation-item-meta">昨天 · 8 条消息</span></span></button>
+          <button class="conversation-item" type="button" data-title="增加项目授权说明"><span class="conversation-item-copy"><span class="conversation-item-title">增加项目授权说明</span><span class="conversation-item-meta">周一 · 6 条消息</span></span></button>
+          <button class="conversation-item" type="button" data-title="检查 Codex 沙箱启动"><span class="conversation-item-copy"><span class="conversation-item-title">检查 Codex 沙箱启动</span><span class="conversation-item-meta">上周 · 10 条消息</span></span></button>
+        </div>
+        <div class="sidebar-fill"></div>
+        <div class="project-card"><div class="project-card-title">stackharbor-desktop</div><p>仅发送项目名，不读取仓库内容</p></div>
+        <div class="local-status"><span class="status-dot"></span>会话已保存在本地</div>
+      </aside>
+
+      <main class="main">
+        <header class="session-header">
+          <div class="agent-mark"></div>
+          <div class="session-title"><span class="eyebrow">AGENT SESSION</span><h2 id="sessionTitle">重构 AI 对话界面</h2><div class="session-subtitle"><span class="status-dot"></span>本地项目 · 只读上下文</div></div>
+          <div class="session-actions"><span class="mode-pill">Codex Agent</span><button class="ghost-button" type="button">设置</button><button class="more-button" type="button" aria-label="更多操作">···</button></div>
+        </header>
+
+        <div class="main-body">
+          <section class="chat-column">
+            <div class="date-divider">今天 · 09:42</div>
+            <div class="message-list" id="messageList" aria-live="polite">
+              <article class="message user">
+                <div class="message-avatar">我</div>
+                <div class="message-content"><div class="message-meta"><strong>我</strong><span>09:42</span></div><p>参考 Codex 的交互，把 AI 对话改成真正的 Agent 工作区。先澄清目标，再决定是否转为执行任务。</p></div>
+              </article>
+              <article class="message agent">
+                <div class="message-avatar">✦</div>
+                <div class="message-content"><div class="message-meta"><strong>Codex</strong><span>只读分析 · 09:42</span></div><p>我建议把对话做成「澄清 → 计划 → 转任务」的连续工作流，而不是普通的问答页面。当前我只接收项目名和这段对话，不读取源码，也不会直接执行命令。</p>
+                  <div class="plan-card"><div class="plan-heading"><span>●　已形成初步计划</span><span>3 项</span></div><p>① 重做会话结构　② 固定权限提示　③ 保留转任务入口</p></div>
+                  <div class="quick-actions"><button class="action-button primary" type="button" data-fill="请将这次讨论转成一个执行任务，补充清晰的验收标准。">转为执行任务</button><button class="action-button" type="button" data-fill="请把当前讨论整理成需求草稿。">保存为需求</button><button class="action-button" type="button" data-fill="请继续向我提问，帮助澄清范围。">继续澄清</button></div>
+                  <div class="message-tools"><button type="button" data-copy="我建议把对话做成「澄清 → 计划 → 转任务」的连续工作流，而不是普通的问答页面。当前我只接收项目名和这段对话，不读取源码，也不会直接执行命令。">复制</button></div>
+                </div>
+              </article>
+            </div>
+
+            <form class="composer" id="composer">
+              <textarea id="composerInput" rows="3" placeholder="继续告诉 Agent 你的目标、约束或验收标准…" aria-label="输入对话内容"></textarea>
+              <div class="composer-toolbar"><span class="context-chip">⌘K　添加上下文</span><span class="context-chip">Codex</span><span class="context-chip">通用 Agent</span><span class="composer-spacer"></span><span class="context-chip safe">每轮单独授权</span><button class="send-button" type="submit">发送　⌘↵</button></div>
+              <div class="composer-hint"><span>项目名：stackharbor-desktop</span><span>不读取源码 · 不执行任务</span></div>
+            </form>
+          </section>
+
+          <aside class="context-rail">
+            <div class="rail-heading"><span>本轮上下文</span><button type="button">⌃</button></div>
+            <section class="rail-section"><div class="rail-label">安全边界</div><div class="safe-list"><div class="safe-row"><strong>只读对话</strong><span>已启用</span></div><div class="safe-row"><strong>不读取源码</strong><span>已启用</span></div><div class="safe-row"><strong>不执行命令</strong><span>已启用</span></div></div></section>
+            <section class="rail-section"><div class="rail-label">Agent 配置</div><div class="agent-list"><div class="agent-row"><span>工具</span><span>Codex CLI</span></div><div class="agent-row"><span>角色</span><span>通用 Agent</span></div><div class="agent-row"><span>模型</span><span>CLI 默认模型</span></div></div></section>
+            <section class="rail-section"><div class="rail-label">下一步</div><div class="next-list"><button class="next-card" type="button" data-fill="范围：\n不做事项：\n验收标准："><strong>补充范围</strong><span>把目标、边界和验收标准写清楚</span></button><button class="next-card" type="button" data-fill="请将当前对话整理成执行任务。">转快速任务</button><button class="next-card" type="button" data-fill="请整理成需求草稿，保留讨论结论。">整理需求草稿</button></div></section>
+            <p class="rail-footnote">Codex-inspired preview<br>内容优先 · 操作靠近 · 权限明确</p>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const searchInput = document.querySelector('#conversationSearch');
+    const conversationItems = [...document.querySelectorAll('.conversation-item')];
+    const composer = document.querySelector('#composer');
+    const composerInput = document.querySelector('#composerInput');
+    const messageList = document.querySelector('#messageList');
+    const sessionTitle = document.querySelector('#sessionTitle');
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+    }
+
+    function scrollMessagesToBottom() {
+      messageList.scrollTop = messageList.scrollHeight;
+    }
+
+    function appendUserMessage(content) {
+      const article = document.createElement('article');
+      article.className = 'message user';
+      article.innerHTML = `<div class="message-avatar">我</div><div class="message-content"><div class="message-meta"><strong>我</strong><span>刚刚</span></div><p>${escapeHtml(content)}</p></div>`;
+      messageList.appendChild(article);
+    }
+
+    function appendAgentMessage() {
+      const article = document.createElement('article');
+      article.className = 'message agent';
+      article.innerHTML = '<div class="message-avatar">✦</div><div class="message-content"><div class="message-meta"><strong>Codex</strong><span>模拟预览 · 只读分析</span></div><p>收到。我会先把目标、范围和验收标准整理清楚，再由你决定是否转为执行任务。这个预览不会读取源码，也不会执行命令。</p><div class="plan-card"><div class="plan-heading"><span>●　等待你的确认</span><span>预览状态</span></div><p>可以继续补充范围，或点击「转快速任务」进入下一步。</p></div><div class="quick-actions"><button class="action-button primary" type="button" data-fill="请将这次讨论转成一个执行任务。">转为执行任务</button><button class="action-button" type="button" data-fill="请继续向我提问，帮助澄清范围。">继续澄清</button></div></div>';
+      messageList.appendChild(article);
+      bindFillButtons(article);
+    }
+
+    function bindFillButtons(scope = document) {
+      scope.querySelectorAll('[data-fill]').forEach(button => {
+        button.onclick = () => {
+          composerInput.value = button.dataset.fill;
+          composerInput.focus();
+        };
+      });
+    }
+
+    searchInput.addEventListener('input', event => {
+      const query = event.target.value.trim().toLowerCase();
+      conversationItems.forEach(item => { item.hidden = query && !item.dataset.title.toLowerCase().includes(query); });
+    });
+
+    conversationItems.forEach(item => {
+      item.addEventListener('click', () => {
+        conversationItems.forEach(entry => entry.classList.remove('active'));
+        item.classList.add('active');
+        sessionTitle.textContent = item.dataset.title;
+      });
+    });
+
+    document.querySelector('#newConversation').addEventListener('click', () => {
+      conversationItems.forEach(entry => entry.classList.remove('active'));
+      sessionTitle.textContent = '新建对话';
+      messageList.innerHTML = '<div class="empty-state"><div class="agent-mark"></div><strong>和 Agent 一起开始工作</strong><p>描述目标、约束和期望结果。Agent 会先帮助你澄清问题，再整理成可执行的任务。</p></div>';
+      composerInput.value = '';
+      composerInput.focus();
+    });
+
+    composer.addEventListener('submit', event => {
+      event.preventDefault();
+      const content = composerInput.value.trim();
+      if (!content) return;
+      if (messageList.querySelector('.empty-state')) messageList.innerHTML = '';
+      appendUserMessage(content);
+      composerInput.value = '';
+      scrollMessagesToBottom();
+      window.setTimeout(() => { appendAgentMessage(); scrollMessagesToBottom(); }, 450);
+    });
+
+    document.addEventListener('click', event => {
+      const copyButton = event.target.closest('[data-copy]');
+      if (copyButton && navigator.clipboard?.writeText) navigator.clipboard.writeText(copyButton.dataset.copy).then(() => { copyButton.textContent = '已复制'; window.setTimeout(() => { copyButton.textContent = '复制'; }, 1200); });
+    });
+
+    bindFillButtons();
+    scrollMessagesToBottom();
+  </script>
+</body>
+</html>

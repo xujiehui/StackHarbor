@@ -1,0 +1,9 @@
+{
+  "name": "@multica/views",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@multica/core": "workspace:*", "@multica/ui": "workspace:*" },
+  "devDependencies": { "typescript": "catalog:" }
+}

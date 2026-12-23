@@ -1,0 +1,8 @@
+{
+  "name": "@multica/web",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": { "@multica/views": "workspace:*" },
+  "devDependencies": { "typescript": "catalog:" }
+}

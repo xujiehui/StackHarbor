@@ -1,0 +1,435 @@
+openapi: 3.1.0
+info:
+  title: AgentHub Control Plane API
+  version: 0.1.0
+  description: Wave 0 contract for the M1 API. Supplement delivery is reserved for M2.
+security: [{ session: [] }, { humanBearer: [] }]
+paths:
+  /auth/send-code:
+    post:
+      operationId: sendCode
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses:
+        '204': { description: Accepted }
+        '429': { description: Rate limit reached }
+  /auth/verify-code:
+    post:
+      operationId: verifyCode
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string, format: email }
+                code: { type: string }
+      responses:
+        '204': { description: Session and CSRF cookies issued }
+        '401': { description: Invalid code or inactive account }
+        '429': { description: Rate limit reached }
+  /auth/logout:
+    post:
+      operationId: logout
+      responses: { '204': { description: Session cookies cleared } }
+  /auth/me:
+    get:
+      operationId: getCurrentUser
+      responses: { '200': { description: Current user }, '401': { description: Not authenticated } }
+  /api/workspaces:
+    get:
+      operationId: listWorkspaces
+      responses: { '200': { description: Accessible workspaces } }
+    post:
+      operationId: createWorkspace
+      responses: { '201': { description: Workspace created } }
+  /api/workspaces/{slug}:
+    parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+    get:
+      operationId: getWorkspace
+      responses: { '200': { description: Workspace detail } }
+    patch:
+      operationId: updateWorkspace
+      responses: { '200': { description: Workspace updated } }
+  /api/workspaces/{slug}/invitations:
+    parameters: [{ name: slug, in: path, required: true, schema: { type: string } }]
+    post:
+      operationId: createInvitation
+      description: Requires a human admin or owner.
+      responses: { '201': { description: Invitation created }, '403': { description: Not permitted } }
+  /api/members/{id}:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    patch:
+      operationId: updateMember
+      description: Requires a human admin or owner; the sole owner cannot be demoted.
+      responses: { '200': { description: Member updated }, '403': { description: Not permitted } }
+    delete:
+      operationId: removeMember
+      description: Requires a human admin or owner; the sole owner cannot be removed.
+      responses: { '204': { description: Member removed }, '403': { description: Not permitted } }
+  /api/issues:
+    parameters: [{ $ref: '#/components/parameters/WorkspaceSlug' }]
+    get:
+      operationId: listIssues
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: assignee_id, in: query, schema: { type: string, format: uuid } }
+        - { name: project_id, in: query, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: Issue page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [issues]
+                properties:
+                  issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+                  next_cursor: { type: string }
+    post:
+      operationId: createIssue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/IssueWrite' }
+                - { required: [title] }
+      responses: { '201': { $ref: '#/components/responses/IssueWritten' } }
+  /api/issues/{idOrIdentifier}:
+    parameters:
+      - { name: idOrIdentifier, in: path, required: true, schema: { type: string } }
+      - { $ref: '#/components/parameters/WorkspaceSlug' }
+    get:
+      operationId: getIssue
+      responses:
+        '200':
+          description: Issue detail
+          content: { application/json: { schema: { $ref: '#/components/schemas/Issue' } } }
+    patch:
+      operationId: updateIssue
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/IssueWrite' } } }
+      responses: { '200': { $ref: '#/components/responses/IssueWritten' } }
+    delete:
+      operationId: deleteIssue
+      responses: { '204': { description: Issue deleted } }
+  /api/issues/{id}/comments:
+    parameters: [{ $ref: '#/components/parameters/ID' }, { $ref: '#/components/parameters/WorkspaceSlug' }]
+    get:
+      operationId: listComments
+      parameters: [{ $ref: '#/components/parameters/Cursor' }]
+      responses:
+        '200':
+          description: Comment page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comments]
+                properties:
+                  comments: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+                  next_cursor: { type: string }
+    post:
+      operationId: createComment
+      security: [{ session: [] }, { humanBearer: [] }, { taskBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, minLength: 1 }
+                suppress_run: { type: boolean }
+      responses:
+        '201':
+          description: Comment written and admission result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [comment, dispatch]
+                properties:
+                  comment: { $ref: '#/components/schemas/Comment' }
+                  dispatch: { $ref: '#/components/schemas/DispatchResult' }
+  /api/agents:
+    get:
+      operationId: listAgents
+      responses: { '200': { description: Visible agents with sensitive arguments redacted } }
+    post:
+      operationId: createAgent
+      responses: { '201': { description: Agent created } }
+    patch:
+      operationId: updateAgent
+      responses: { '200': { description: Agent updated } }
+  /api/runtimes:
+    get:
+      operationId: listRuntimes
+      responses: { '200': { description: Accessible runtimes } }
+    patch:
+      operationId: updateRuntime
+      responses: { '200': { description: Runtime updated } }
+    delete:
+      operationId: deleteRuntime
+      responses: { '204': { description: Runtime deleted } }
+  /api/tasks/{id}:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    get:
+      operationId: getTask
+      responses: { '200': { description: Run details } }
+  /api/tasks/{id}/cancel:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: cancelTask
+      responses: { '204': { description: Cancellation accepted } }
+  /api/tasks/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/ID' }, { $ref: '#/components/parameters/Cursor' }]
+    get:
+      operationId: listTaskMessages
+      responses:
+        '200':
+          description: Transcript page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messages]
+                properties:
+                  messages: { type: array, items: { $ref: '#/components/schemas/StreamMessage' } }
+                  next_cursor: { type: string }
+  /api/tasks/{id}/supplements:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: createTaskSupplement
+      description: Reserved for M2; requires negotiated capability and a running task.
+      responses: { '201': { description: Supplement persisted } }
+  /api/daemon/register:
+    post:
+      operationId: registerRuntimes
+      security: [{ daemonBearer: [] }]
+      responses: { '200': { description: Registered runtimes } }
+  /api/daemon/heartbeat:
+    post:
+      operationId: reportHeartbeat
+      security: [{ daemonBearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [runtime_ids]
+              properties:
+                runtime_ids: { type: array, items: { type: string, format: uuid } }
+                capabilities: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: Capability acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capabilities]
+                properties:
+                  capabilities: { type: array, items: { type: string } }
+  /api/daemon/ws:
+    get:
+      operationId: connectDaemonWebSocket
+      description: WebSocket upgrade; see docs/daemon-protocol.md for frame rules.
+      security: [{ daemonBearer: [] }]
+      parameters: [{ name: X-Client-Capabilities, in: header, schema: { type: string } }]
+      responses: { '101': { description: WebSocket upgraded }, '401': { description: Invalid daemon credentials } }
+  /api/daemon/tasks/claim:
+    post:
+      operationId: claimTasks
+      security: [{ daemonBearer: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ClaimTasksRequest' } } }
+      responses:
+        '200':
+          description: Claimed tasks; partial success is still 200
+          content: { application/json: { schema: { $ref: '#/components/schemas/ClaimTasksResponse' } } }
+  /api/daemon/tasks/{id}/start:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: startTask
+      security: [{ daemonBearer: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TaskGeneration' } } }
+      responses: { '204': { description: Running }, '409': { description: Stale claim or invalid transition } }
+  /api/daemon/tasks/{id}/messages:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: appendTaskMessages
+      security: [{ daemonBearer: [] }]
+      responses: { '204': { description: Transcript batch accepted } }
+  /api/daemon/tasks/{id}/usage:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: reportTaskUsage
+      security: [{ daemonBearer: [] }]
+      responses: { '204': { description: Usage upserted } }
+  /api/daemon/tasks/{id}/complete:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: completeTask
+      security: [{ daemonBearer: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TaskGeneration' } } }
+      responses: { '204': { description: Completion recorded }, '409': { description: Stale generation } }
+  /api/daemon/tasks/{id}/fail:
+    parameters: [{ $ref: '#/components/parameters/ID' }]
+    post:
+      operationId: failTask
+      security: [{ daemonBearer: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TaskGeneration' } } }
+      responses: { '204': { description: Failure recorded }, '409': { description: Stale generation } }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: multica_session, description: Cookie writes require matching CSRF cookie and header. }
+    humanBearer: { type: http, scheme: bearer, description: Human JWT or mul_ PAT. }
+    taskBearer: { type: http, scheme: bearer, description: mat_ token limited to the current task and workspace. }
+    daemonBearer: { type: http, scheme: bearer, description: mdt_ token on daemon routes only. }
+  parameters:
+    ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
+    WorkspaceSlug: { name: X-Workspace-Slug, in: header, schema: { type: string } }
+  responses:
+    IssueWritten:
+      description: Issue written and admission result
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [issue, dispatch]
+            properties:
+              issue: { $ref: '#/components/schemas/Issue' }
+              dispatch: { $ref: '#/components/schemas/DispatchResult' }
+  schemas:
+    ReasonCode:
+      type: string
+      enum:
+        - queued
+        - coalesced
+        - deferred
+        - steered
+        - run_suppressed
+        - handed_to_leader
+        - runtime_offline
+        - agent_runtime_required
+        - runtime_unusable
+        - runtime_profile_missing
+        - issue_in_triage
+        - invocation_not_allowed
+        - runtime_access_denied
+        - project_access_blocked
+        - attribution_blocked
+        - self_trigger_suppressed
+        - already_active
+        - quota_exceeded
+    DispatchResult:
+      type: object
+      required: [outcome, reason_code]
+      properties:
+        outcome: { type: string, enum: [accepted, suppressed, blocked] }
+        reason_code: { $ref: '#/components/schemas/ReasonCode' }
+        task_id: { type: string, format: uuid }
+    IssueWrite:
+      type: object
+      properties:
+        title: { type: string, minLength: 1 }
+        description: { type: string }
+        status: { type: string }
+        priority: { type: string }
+        project_id: { type: [string, 'null'], format: uuid }
+        parent_id: { type: [string, 'null'], format: uuid }
+        assignee_type: { type: [string, 'null'], enum: [member, agent, null] }
+        assignee_id: { type: [string, 'null'], format: uuid }
+        suppress_run: { type: boolean }
+    Issue:
+      type: object
+      required: [id, workspace_id, identifier, number, title, description, status, creator_type, creator_id]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        identifier: { type: string }
+        number: { type: integer, minimum: 1 }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string }
+        priority: { type: string }
+        creator_type: { type: string, enum: [member, agent] }
+        creator_id: { type: string, format: uuid }
+        assignee_type: { type: [string, 'null'], enum: [member, agent, null] }
+        assignee_id: { type: [string, 'null'], format: uuid }
+    Comment:
+      type: object
+      required: [id, workspace_id, issue_id, author_type, author_id, body]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        issue_id: { type: string, format: uuid }
+        author_type: { type: string, enum: [member, agent] }
+        author_id: { type: string, format: uuid }
+        body: { type: string }
+    ClaimTasksRequest:
+      type: object
+      required: [runtime_ids, max_tasks]
+      properties:
+        runtime_ids: { type: array, items: { type: string, format: uuid } }
+        max_tasks: { type: integer, minimum: 1 }
+        held_task_ids:
+          type: array
+          description: Omitted disables immediate recovery; an empty array explicitly means none held.
+          items: { type: string, format: uuid }
+        force_recheck_runtime_ids: { type: array, items: { type: string, format: uuid } }
+    ClaimTasksResponse:
+      type: object
+      required: [tasks]
+      properties:
+        tasks: { type: array, items: { $ref: '#/components/schemas/ClaimedTask' } }
+    ClaimedTask:
+      type: object
+      required: [task_id, workspace_id, agent_id, runtime_id, provider, prompt, task_token, dispatched_at]
+      properties:
+        task_id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        agent_id: { type: string, format: uuid }
+        runtime_id: { type: string, format: uuid }
+        provider: { type: string }
+        prompt: { type: string }
+        task_token: { type: string, pattern: '^mat_', writeOnly: false }
+        dispatched_at: { type: string, format: date-time }
+    TaskGeneration:
+      type: object
+      required: [runtime_id, dispatched_at]
+      properties:
+        runtime_id: { type: string, format: uuid }
+        dispatched_at: { type: string, format: date-time }
+        capabilities: { type: array, items: { type: string } }
+    StreamMessage:
+      type: object
+      required: [type, timestamp]
+      properties:
+        type: { type: string, enum: [text, thinking, tool-use, tool-result, status, error, log, notice] }
+        timestamp: { type: string, format: date-time }
+        content: { type: string }
+        tool_name: { type: string }
+        tool_id: { type: string }

@@ -1,0 +1,2490 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="jade" data-scheme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StackHarbor · 归栈 AI 研发工作台</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'">
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="generated/tailwind.css">
+  <link rel="stylesheet" href="workbench.css">
+  <script src="generated/lucide.min.js"></script>
+  <script src="local-shift.js"></script>
+  <script src="privacy.js"></script>
+  <script src="diagnostics.js"></script>
+  <script src="ai-config.js"></script>
+  <script src="ai-settings.js"></script>
+  <script src="ai-team.js"></script>
+  <script src="project-settings.js"></script>
+  <script src="gates.js"></script>
+  <script src="planner.js"></script>
+  <script src="model-fallback.js"></script>
+  <script src="cross-review.js"></script>
+  <script src="history.js"></script>
+  <script src="task-scope.js"></script>
+  <script src="diff-review.js"></script>
+  <script src="visual-check.js"></script>
+  <script src="projects.js"></script>
+  <script src="operations.js"></script>
+  <script src="review-tools.js"></script>
+  <script src="shift-controls.js"></script>
+  <script src="background-client.js"></script>
+  <script src="worktree-manager.js"></script>
+</head>
+<body class="font-sans antialiased">
+  <header class="app-header">
+    <div class="app-brand">
+      <img class="brand-icon" src="../guizhan.png" alt="">
+      <span title="归栈">StackHarbor</span>
+    </div>
+    <div class="toolbar-project select-shell">
+      <i data-lucide="git-branch" class="select-leading" aria-hidden="true"></i>
+      <select id="projectSelect" aria-label="切换项目或本地仓库">
+        <option value="local-setup" disabled selected>本地模式 · 未选择仓库</option>
+        <option value="local" hidden></option>
+        <option value="pick-local" hidden>选择本地 Git 仓库…</option>
+      </select>
+      <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
+    </div>
+    <div class="toolbar-actions">
+      <button id="exportJsonBtn" class="icon-button" aria-label="导出批次配置" title="导出批次任务配置 JSON（可直接导入本地 Go Daemon）">
+        <i data-lucide="download" class="w-4 h-4"></i>
+      </button>
+      <button id="toggleShiftBtn" class="shift-button" disabled>
+        <i data-lucide="folder-open" class="w-4 h-4"></i><span>选择本地仓库</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-workbench">
+    <aside class="app-sidebar" aria-label="工作台侧栏">
+      <div class="sidebar-heading">工作流程</div>
+      <nav class="workspace-nav" aria-label="核心视图切换">
+        <button data-tab="home" class="nav-tab" aria-controls="view-home" aria-current="true"><i data-lucide="layout-dashboard"></i><span>工作台</span></button>
+        <button data-tab="tutorial" class="nav-tab" aria-controls="view-tutorial"><i data-lucide="book-open"></i><span>使用引导</span></button>
+        <button data-tab="conversations" class="nav-tab" aria-controls="view-conversations"><i data-lucide="messages-square"></i><span>AI 对话</span></button>
+        <button data-tab="project" class="nav-tab" aria-controls="view-project"><i data-lucide="folder-git-2"></i><span>项目空间</span></button>
+        <button data-tab="requirements" class="nav-tab" aria-controls="view-requirements"><i data-lucide="clipboard-list"></i><span>需求中心</span></button>
+        <button data-tab="queue" class="nav-tab" aria-controls="view-queue">
+          <i data-lucide="list-todo" class="w-4 h-4"></i><span>任务中心</span><span id="badgeQueueCount" class="nav-count">0</span>
+        </button>
+        <button data-tab="monitor" class="nav-tab" aria-controls="view-monitor">
+          <i data-lucide="activity" class="w-4 h-4"></i><span>运行监控</span><span id="monitorPulse" class="monitor-pulse animate-pulse hidden"></span>
+        </button>
+        <button data-tab="triage" class="nav-tab" aria-controls="view-triage">
+          <i data-lucide="sunrise" class="w-4 h-4"></i><span>交付中心</span><span id="badgeTriageCount" class="nav-count">0</span>
+        </button>
+        <button data-tab="settings" class="nav-tab" aria-controls="view-settings"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>执行设置</span></button>
+        <button data-tab="ai-settings" class="nav-tab" aria-controls="view-ai-settings"><i data-lucide="bot" class="w-4 h-4"></i><span>AI 设置</span></button>
+        <button data-tab="team" class="nav-tab" aria-controls="view-team"><i data-lucide="users" class="w-4 h-4"></i><span>AI 团队</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="shift-status">
+          <div class="sidebar-heading">当前批次</div>
+          <div id="daemonPill" class="flex flex-col gap-1.5 text-xs">
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span id="engineModeLabel" class="font-medium">本地模式</span></div>
+            <span id="awakeLabel" class="text-slate-400 flex items-center gap-1"><i data-lucide="coffee" class="w-3 h-3"></i>防休眠待机</span>
+          </div>
+        </div>
+
+        <div class="theme-control">
+          <label for="themeSelect" class="sidebar-heading">外观主题</label>
+          <div id="themePreviews" role="group" aria-label="快速切换主题"></div>
+          <div class="select-shell">
+            <span class="select-leading theme-swatch" aria-hidden="true"></span>
+            <select id="themeSelect" aria-label="切换应用主题" title="切换应用主题">
+              <optgroup label="浅色">
+                <option value="paper">云白钴蓝</option>
+                <option value="sage">青瓷松绿</option>
+                <option value="sand">杏仁陶橙</option>
+              </optgroup>
+              <optgroup label="深色">
+                <option value="jade" selected>归栈夜翠（默认）</option>
+                <option value="midnight">墨夜琥珀</option>
+                <option value="ocean">深海冰青</option>
+                <option value="dusk">暮光藤紫</option>
+              </optgroup>
+            </select>
+            <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace-content">
+
+  <!-- Global Alert Banner -->
+  <div id="resourceNotice" hidden class="p-3 text-xs bg-obsidian-850" role="status"></div>
+  <div id="storageWarning" role="alert" hidden class="p-3 text-xs bg-rose-500/10"><span></span> <button id="retrySave" class="underline">重试保存</button></div>
+  <div id="shiftNotice" role="status" hidden class="p-3 text-xs bg-obsidian-850"></div>
+
+  <!-- Main Content -->
+  <main class="workspace-main">
+    <section id="view-home" class="workspace-view hidden" aria-label="工作台"></section>
+    <section id="view-tutorial" class="workspace-view hidden" aria-labelledby="tutorialHeading">
+      <div class="view-intro">
+        <div><p class="view-step"><span>START</span> 快速上手</p><h1 id="tutorialHeading">使用引导</h1><p class="view-description">从选择仓库到验收交付，按下面 4 步完成第一次任务。</p></div>
+      </div>
+      <div class="tutorial-grid">
+        <article class="work-panel tutorial-step"><span class="tutorial-number">01</span><div><h2>选择本地 Git 仓库</h2><p>点击右上角「选择本地仓库」，打开一个已有提交的项目。归栈会为每个项目单独保存任务和设置。</p><button data-tutorial-action="pick-repo" class="secondary-button">选择本地仓库</button></div></article>
+        <article class="work-panel tutorial-step"><span class="tutorial-number">02</span><div><h2>配置执行设置</h2><p>在执行设置中确认并发数、停止时间、保护路径和可信的质量检查命令。门禁命令会在隔离 Worktree 中运行。</p><button data-tutorial-action="settings" class="secondary-button">查看执行设置</button></div></article>
+        <article class="work-panel tutorial-step"><span class="tutorial-number">03</span><div><h2>创建并执行任务</h2><p>在任务中心新建任务或批量粘贴 Markdown 待办，写清楚改动范围和验收标准，再点击「开始执行」。</p><button data-tutorial-action="queue" class="secondary-button">前往任务中心</button></div></article>
+        <article class="work-panel tutorial-step"><span class="tutorial-number">04</span><div><h2>检查结果并交付</h2><p>在运行监控查看日志，在交付中心核对差异与门禁结果。确认无误后验收并合并，归栈会清理对应 Worktree。</p><button data-tutorial-action="triage" class="secondary-button">查看交付中心</button></div></article>
+      </div>
+      <div class="work-panel tutorial-note"><i data-lucide="shield-check" class="w-5 h-5"></i><p><strong>安全提示：</strong>首次使用建议先用一个可随时恢复的测试仓库验证流程。真实项目不会自动推送远程分支，所有合并都需要人工确认。</p></div>
+    </section>
+    <section id="view-project" class="workspace-view hidden" aria-label="项目空间"></section>
+    <section id="view-team" class="workspace-view hidden" aria-label="AI 团队与能力中心"></section>
+    <section id="view-requirements" class="workspace-view hidden"><div class="view-intro"><h1>需求中心</h1></div><div class="space-y-4" id="requirementsContent"></div></section>
+    <section id="view-conversations" class="workspace-view hidden" aria-label="AI Agent 对话"><div id="conversationsContent"></div></section>
+    <section id="view-ai-settings" class="workspace-view hidden" aria-labelledby="aiSettingsTitle">
+      <div class="view-intro"><div><h1 id="aiSettingsTitle">AI 设置</h1><p class="view-description">统一管理默认 CLI 与模型，并验证模型是否真正连通。无需选择项目。</p></div></div>
+      <div id="aiSettingsContent"></div>
+    </section>
+
+    <!-- ==================== VIEW 1: NIGHT SHIFT QUEUE ==================== -->
+    <section id="view-queue" class="workspace-view" aria-labelledby="queueHeading">
+        <div class="view-intro">
+          <div>
+            <p class="view-step"><span>01</span> 准备任务</p>
+            <h1 id="queueHeading">任务中心</h1>
+            <p id="queueModeHint" class="view-description">先选择本地 Git 仓库，再设置门禁命令并创建任务。</p>
+            <div id="localTools" hidden class="text-xs mt-2 space-x-3">
+              <button id="restoreQueue" class="underline">恢复备份</button>
+              <button id="manageWorktrees" class="underline">管理 Worktree</button>
+              <button id="diagnosticsButton" class="underline">系统诊断</button>
+              <button id="credentialsButton" class="underline">凭据管理</button>
+              <button id="projectsButton" class="underline">项目管理与调度</button>
+              <div id="projectTools" hidden class="mt-2 flex flex-wrap gap-3">
+                <button id="projectSettingsButton" class="underline">规范与模型</button>
+                <button id="plannerButton" class="underline">计划与依赖</button>
+                <button id="fallbackButton" class="underline">备用模型</button>
+                <button id="historyButton" class="underline">历史与统计</button>
+                <button id="recoveryButton" class="underline">恢复中心</button>
+              </div>
+            </div>
+          </div>
+          <div id="queueTaskActions" hidden class="flex flex-wrap items-center gap-2">
+            <button id="openBatchModalBtn" class="secondary-button">
+              <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+              批量添加任务
+            </button>
+            <button id="openNewTaskModalBtn" class="primary-button">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              新建任务
+            </button>
+          </div>
+        </div>
+
+      <div class="work-panel flex flex-wrap items-center justify-between gap-3 p-4 mb-4">
+        <p id="executionLimits" class="text-xs text-slate-400 break-words"></p>
+        <button id="editExecutionSettings" class="secondary-button">调整执行设置</button>
+      </div>
+      <div id="taskExecutionPanel" class="mb-4" hidden></div>
+      <div class="work-panel queue-panel">
+        <div class="panel-heading">
+          <div class="panel-title">
+            <span class="panel-icon"><i data-lucide="list-todo" class="w-4 h-4"></i></span>
+            <div><h2>任务队列</h2><p>任务按队列顺序派发，依赖通过后才会运行。</p></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="clearHistoryTasksBtn" type="button" class="secondary-button" hidden>清理历史任务</button>
+            <span id="queueSummaryPill" class="summary-pill"></span>
+          </div>
+        </div>
+        <div id="queueListContainer" class="divide-y divide-slate-800"></div>
+      </div>
+
+    </section>
+    <section id="view-settings" class="workspace-view hidden" aria-labelledby="executionSettingsTitle">
+      <div class="view-intro">
+        <div><h1 id="executionSettingsTitle">执行设置</h1><p id="settingsProject" class="view-description break-all"></p></div>
+        <button id="returnToQueue" class="secondary-button">返回任务中心</button>
+      </div>
+      <details class="work-panel policy-panel" open>
+        <summary class="panel-heading">
+          <div class="panel-title">
+            <span class="panel-icon"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i></span>
+            <div><h2>运行设置</h2><p>设置并发、截止时间和质量检查。执行期间不可修改。</p></div>
+          </div>
+          <span class="policy-toggle"><span class="when-open">收起</span><span class="when-closed">展开</span><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
+        </summary>
+        <fieldset id="queueSettings" disabled class="min-w-0">
+        <h3>调度与保活</h3>
+        <div class="policy-grid">
+          <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
+            <label class="text-[11px] text-slate-400 block mb-1.5">最大并行 Worktree 槽位</label>
+            <div class="flex items-center gap-1.5">
+              <button data-conc="1" class="conc-btn flex-1 py-1 rounded text-xs font-mono border">1 路</button>
+              <button data-conc="2" class="conc-btn flex-1 py-1 rounded text-xs font-mono border">2 路</button>
+              <button data-conc="3" class="conc-btn flex-1 py-1 rounded text-xs font-mono border">3 路</button>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
+            <label for="cfgStopTime" class="text-[11px] text-slate-400 block mb-1.5">停止接新单截止时间</label>
+            <div class="flex items-center gap-2">
+              <input id="cfgStopTime" type="time" value="07:30" class="bg-obsidian-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-accent-500" />
+              <span class="text-[11px] text-slate-500">到点仅收尾</span>
+            </div>
+          </div>
+
+          <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <label id="awakeSwitchLabel" class="text-[11px] text-slate-400">OS 防休眠保活锁</label>
+              <button id="toggleAwakeBtn" role="switch" aria-checked="true" aria-labelledby="awakeSwitchLabel" class="w-9 h-5 rounded-full bg-accent-500 relative transition-colors">
+                <span class="switch-knob block w-3.5 h-3.5 rounded-full absolute top-0.5 right-0.5 transition-all"></span>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500 font-mono mt-1">caffeinate / systemd-inhibit</p>
+          </div>
+        </div>
+
+        <h3>质量检查与路径保护</h3>
+        <div id="qualitySettings" hidden class="flex flex-wrap gap-3">
+          <button id="gatesButton" class="secondary-button">质量检查与基线</button>
+          <button id="crossReviewButton" class="secondary-button">交叉审查</button>
+        </div>
+        <div class="policy-columns">
+          <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
+            <label for="cfgVerifyCmd" class="text-[11px] text-slate-400 block mb-1">项目默认质量检查命令 (verify_cmd)</label>
+            <input id="cfgVerifyCmd" type="text" value="pnpm typecheck && pnpm test --run" class="w-full bg-obsidian-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-accent-500" />
+          </div>
+          <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
+            <label class="text-[11px] text-slate-400 block mb-1">受保护路径红线（命中即阻断自动提 PR）</label>
+            <div class="flex flex-wrap items-center gap-1.5" id="protectedPathsList"></div>
+            <input id="protectedPathInput" hidden placeholder="例如 config/*.json，回车添加" class="mt-2 w-full bg-obsidian-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono" />
+          </div>
+        </div>
+        </fieldset>
+      </details>
+
+    </section>
+
+    <!-- ==================== VIEW 2: LIVE MONITOR ==================== -->
+    <section id="view-monitor" class="workspace-view hidden" aria-labelledby="monitorHeading">
+      <div class="view-intro">
+        <div><p class="view-step"><span>02</span> 跟踪执行</p><h1 id="monitorHeading">运行监控</h1>
+          <p class="view-description">查看任务进度、实时日志与护栏状态。</p></div>
+      </div>
+      <div class="monitor-metrics">
+        <div class="rounded-xl border border-slate-800 bg-obsidian-900 p-3.5">
+          <div class="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>活跃并发槽位</span>
+            <i data-lucide="cpu" class="metric-icon w-4 h-4"></i>
+          </div>
+          <div id="kpiSlots" class="text-xl font-mono font-semibold text-slate-100 mt-1">0 / 2</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">独立 Git Worktree 隔离</div>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-obsidian-900 p-3.5">
+          <div class="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>门禁通过率</span>
+            <i data-lucide="shield-check" class="metric-icon w-4 h-4"></i>
+          </div>
+          <div id="kpiPassRate" class="text-xl font-mono font-semibold text-slate-100 mt-1">—</div>
+          <div id="kpiPassSub" class="text-[11px] text-slate-500 mt-0.5">独立运行 verify_cmd</div>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-obsidian-900 p-3.5">
+          <div class="text-[11px] text-slate-400 flex items-center justify-between">
+            <span>宿主机与限流状态</span>
+            <i data-lucide="coffee" class="metric-icon w-4 h-4"></i>
+          </div>
+          <div id="kpiRateStatus" class="text-base font-semibold text-emerald-300 mt-1.5">待机中</div>
+          <div id="kpiRateSub" class="text-[11px] text-slate-500 mt-0.5">点击「开始执行」启动实时调度</div>
+        </div>
+      </div>
+
+      <!-- Execution Guards -->
+      <div class="work-panel guard-panel">
+        <div class="panel-heading">
+          <div class="panel-title">
+            <span class="panel-icon"><i data-lucide="shield" class="w-4 h-4"></i></span>
+            <div><h2>执行护栏</h2><p>门禁、重复失败、限流与受保护路径。</p></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="simRateLimitBtn" class="px-2.5 py-1 rounded text-[11px] font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30">
+              注入 429 限流测试
+            </button>
+          </div>
+        </div>
+        <div id="breakersGrid" class="guard-grid"></div>
+      </div>
+
+      <!-- Split Live Stream Console -->
+      <div class="monitor-split">
+        <div class="work-panel overflow-hidden flex flex-col">
+          <div class="console-heading px-3.5 py-2.5 border-b border-slate-800 text-xs font-semibold text-slate-300 flex items-center justify-between">
+            <span>本批次运行列表</span>
+            <span id="monitorStreamLabel" class="text-[11px] font-mono text-slate-500">演示日志</span>
+          </div>
+          <div id="monitorRunList" class="divide-y divide-slate-800/70 max-h-[420px] overflow-y-auto"></div>
+        </div>
+
+        <div class="work-panel overflow-hidden flex flex-col">
+          <div class="console-heading px-3.5 py-2.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div id="termTitle" class="text-xs font-semibold text-slate-100 truncate">选择一个运行查看实时日志</div>
+              <div id="termMeta" class="text-[11px] font-mono text-slate-400">worktree: — · session: —</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button data-logfilter="all" class="log-filter-btn px-2 py-1 rounded text-[11px]">全部</button>
+              <button data-logfilter="tool" class="log-filter-btn px-2 py-1 rounded text-[11px]">工具调用</button>
+              <button data-logfilter="verify" class="log-filter-btn px-2 py-1 rounded text-[11px]">门禁输出</button>
+              <button id="killRunBtn" class="ml-1 px-2.5 py-1 rounded text-[11px] font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 flex items-center gap-1">
+                <i data-lucide="square" class="w-3 h-3"></i>
+                强杀进程树
+              </button>
+            </div>
+          </div>
+          <div id="terminalLogBody" class="p-3.5 font-mono text-xs space-y-2 h-[370px] overflow-y-auto bg-obsidian-950"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MORNING TRIAGE ==================== -->
+    <section id="view-triage" class="workspace-view hidden" aria-labelledby="triageHeading">
+      <div class="view-intro">
+        <div>
+          <p class="view-step"><span>03</span> 检查产出</p>
+          <h1 id="triageHeading">交付中心</h1>
+          <p id="triageProgressText" class="view-description" aria-live="polite"></p>
+        </div>
+        <div class="shortcut-hints"><span><kbd>J</kbd><kbd>K</kbd> 切单</span><span><kbd>A</kbd> 验收</span><span><kbd>R</kbd> 打回</span></div>
+      </div>
+      <div id="shiftReport" hidden class="work-panel p-4 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-semibold">最近批次报告</h2>
+          <button id="exportReportBtn" class="secondary-button">导出 Markdown</button>
+        </div>
+        <p id="shiftSummary" class="mt-2 text-slate-300"></p>
+        <details class="mt-2"><summary>查看任务明细</summary><pre id="shiftReportText" class="mt-2 whitespace-pre-wrap text-slate-400"></pre></details>
+      </div>
+      <div class="review-toolbar work-panel">
+          <span class="font-medium">验收状态</span>
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="按验收状态筛选">
+            <button data-tfilter="all" class="triage-filter" aria-pressed="true">全部 <span data-filter-count class="font-mono opacity-80">0</span></button>
+            <button data-tfilter="pending" class="triage-filter" aria-pressed="false">待验收 <span data-filter-count>0</span></button>
+            <button data-tfilter="ready_for_review" class="triage-filter" aria-pressed="false">全绿通过 <span data-filter-count class="font-mono opacity-80">0</span></button>
+            <button data-tfilter="needs_human" class="triage-filter" aria-pressed="false">需人工介入 <span data-filter-count class="font-mono opacity-80">0</span></button>
+            <button data-tfilter="budget_halted" class="triage-filter" aria-pressed="false">历史中断 <span data-filter-count class="font-mono opacity-80">0</span></button>
+            <button data-tfilter="protected" class="triage-filter" aria-pressed="false">受保护路径 <span data-filter-count>0</span></button>
+            <button data-tfilter="accepted" class="triage-filter" aria-pressed="false">已验收 <span data-filter-count>0</span></button>
+            <button data-tfilter="discarded" class="triage-filter" aria-pressed="false">已丢弃 <span data-filter-count>0</span></button>
+          </div>
+          <label><input id="continueReview" type="checkbox" checked> 验收后切到下一单</label>
+      </div>
+
+      <div class="review-split">
+        <div id="triageList" class="work-panel" hidden></div>
+        <div id="triageDetail" class="work-panel overflow-hidden"></div>
+      </div>
+    </section>
+
+  </main>
+    </div>
+  </div>
+
+  <!-- Modal: New Task -->
+  <div id="newTaskModal" class="app-modal hidden" role="dialog" aria-labelledby="newTaskModalHeading">
+    <div class="modal-surface max-w-lg">
+      <div class="modal-heading">
+        <div><h2 id="newTaskModalHeading">新建任务</h2><p>明确执行范围和验收要求。</p></div>
+        <button id="closeNewTaskModal" class="modal-close" aria-label="关闭新建任务"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="newTaskForm" class="p-5 space-y-3.5 text-xs">
+        <label class="flex items-center gap-2 text-slate-400">任务模板
+          <select id="taskTemplate" class="bg-obsidian-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200">
+            <option value="">选择模板并填入指令</option>
+            <option value="tests">补齐测试</option><option value="fix">修复缺陷</option>
+            <option value="docs">更新文档</option><option value="refactor">小范围重构</option>
+            <option value="review">代码审查</option><option value="performance">性能优化</option><option value="interface">界面调整</option>
+          </select>
+        </label>
+        <div>
+          <label for="newTaskTitle" class="block text-slate-400 mb-1">任务标题</label>
+          <input id="newTaskTitle" name="title" required placeholder="例如：为导出接口补齐单元测试" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-accent-500" />
+        </div>
+        <div>
+          <label for="newTaskPrompt" class="block text-slate-400 mb-1">详细执行指令 (Prompt)</label>
+          <textarea id="newTaskPrompt" name="prompt" rows="3" required placeholder="描述预期改动范围、边界条件与验收要求..." class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:border-accent-500"></textarea>
+        </div>
+        <div>
+          <label for="newTaskProvider" class="block text-slate-400 mb-1">执行工具</label>
+          <select id="newTaskProvider" name="provider" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 font-mono">
+            <option value="claude">Claude Code · CLI 默认模型</option>
+            <option value="codex" selected>Codex · CLI 默认模型</option>
+          </select>
+        </div>
+        <div id="taskModelField" hidden>
+          <label for="newTaskModel" class="block text-slate-400 mb-1">模型 ID（可选，需当前 CLI 服务支持）</label>
+          <input id="newTaskModel" name="model" type="text" list="taskModelSuggestions" disabled spellcheck="false" placeholder="留空使用所选 CLI 的默认模型" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 font-mono" />
+          <datalist id="taskModelSuggestions"><option value="gpt-6.1-sol"></option></datalist>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-400 mb-1">前置分支依赖（可选）</label>
+            <select id="newTaskDependsSelect" name="dependsOn" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 font-mono">
+              <option value="">无依赖（从默认分支拉 Worktree）</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">门禁失败最大自愈轮数</label>
+            <select name="retries" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-200 font-mono">
+              <option value="2">最多自动修复 2 轮</option>
+              <option value="1">最多自动修复 1 轮</option>
+              <option value="3">最多自动修复 3 轮</option>
+              <option value="0">不自动修复</option>
+            </select>
+          </div>
+        </div>
+        <div class="pt-2 flex justify-end gap-2">
+          <button type="button" id="cancelNewTaskBtn" class="secondary-button">取消</button>
+          <button type="submit" class="primary-button">加入任务队列</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Batch Paste -->
+  <div id="batchModal" class="app-modal hidden" role="dialog" aria-labelledby="batchModalHeading">
+    <div class="modal-surface max-w-lg">
+      <div class="modal-heading">
+        <div><h2 id="batchModalHeading">批量添加任务</h2><p>把 Markdown 待办转换为任务。</p></div>
+        <button id="closeBatchModal" class="modal-close" aria-label="关闭批量添加任务"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-400">每行一条待办（支持 <code class="font-mono text-slate-300">- [ ] 标题</code>），将自动继承批次默认门禁：</p>
+        <textarea id="batchTextarea" rows="5" class="w-full bg-obsidian-950 border border-slate-700 rounded-lg p-3 font-mono text-slate-200 focus:outline-none focus:border-accent-500">- [ ] 给 Webhook 重试队列补齐指数退避单元测试
+- [ ] 修复暗色模式下价格对比表在移动端的横向溢出
+- [ ] 为 API 限流中间件添加 X-RateLimit-Reset 响应头</textarea>
+        <div class="flex justify-end gap-2">
+          <button id="cancelBatchBtn" class="secondary-button">取消</button>
+          <button id="confirmBatchBtn" class="primary-button">解析并批量入队</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Confirm Discard -->
+  <div id="discardModal" class="app-modal hidden" role="alertdialog" aria-labelledby="discardHeading" aria-describedby="discardDescription">
+    <div class="modal-surface max-w-md p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400 shrink-0">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h2 id="discardHeading" class="text-sm font-semibold text-slate-100">确认丢弃改动并清理 Worktree？</h2>
+          <p id="discardDescription" class="text-xs text-slate-400 mt-1">此操作将执行 git worktree remove --force 并删除对应的临时分支，本地未合并的代码变更不可恢复。</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 text-xs">
+        <button id="cancelDiscardBtn" class="secondary-button">取消</button>
+        <button id="confirmDiscardBtn" class="primary-button danger-button">确认丢弃并清理</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Export JSON -->
+  <div id="exportModal" class="app-modal hidden" role="dialog" aria-labelledby="exportModalHeading">
+    <div class="modal-surface max-w-lg">
+      <div class="modal-heading">
+        <div><h2 id="exportModalHeading">导出批次配置</h2><p>JSON 格式，兼容本地 Go Daemon。</p></div>
+        <button id="closeExportModal" class="modal-close" aria-label="关闭导出配置"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <pre id="exportJsonPreview" class="p-3 rounded-lg bg-obsidian-950 border border-slate-800 font-mono text-[11px] text-emerald-200 max-h-72 overflow-auto"></pre>
+        <div class="flex justify-end gap-2">
+          <button id="copyExportBtn" class="primary-button">复制 JSON</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script type="text/plain" id="nightshift-app-source">
+    const STORAGE_KEY = 'nightshift_mvp_state_v2';
+
+    function defaultTasks() {
+      return [];
+      /* return [
+        {
+          id: 'T-01',
+          title: '为发票 PDF 导出接口补充并发锁与单元测试',
+          prompt: '修复高并发导出发票时的文件名冲突，补齐 3 个并发边界单测并通过 pnpm test。',
+          provider: 'claude',
+          model: 'claude-sonnet-4',
+          dependsOn: '',
+          retries: 2,
+          attempt: 0,
+          simStep: 0,
+          simOutcome: 'pass',
+          duration: '—',
+          branch: 'ns/t-01-invoice-pdf-lock',
+          sessionId: 'sess_91a8c2',
+          status: 'queued',
+          verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+          verifyTail: '✓ 42 tests passed (3 new in invoice_export.test.ts)\n✓ tsc --noEmit exited with 0',
+          aiSummary: [
+            '在 InvoiceExporter 中引入基于 invoice_id 的进程内互斥锁，消除并发写入临时文件竞态。',
+            '将临时导出路径改为 os.tmpdir() 下的唯一 UUID 子目录，并在 finally 中确保清理。',
+            '新增 3 个高并发场景单元测试，全部通过本地门禁校验。'
+          ],
+          diffs: [
+            {
+              file: 'src/services/invoice-exporter.ts',
+              adds: 28, dels: 9, protectedHit: false,
+              lines: [
+                { t: 'hunk', s: '@@ -41,12 +41,24 @@ export class InvoiceExporter {' },
+                { t: 'ctx',  s: '  async exportPdf(invoiceId: string): Promise<Buffer> {' },
+                { t: 'del',  s: '-   const tmpPath = path.join("/tmp", `${invoiceId}.pdf`);' },
+                { t: 'add',  s: '+   const release = await this.acquireLock(invoiceId);' },
+                { t: 'add',  s: '+   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "inv-"));' },
+                { t: 'add',  s: '+   const tmpPath = path.join(tmpDir, `${invoiceId}.pdf`);' },
+                { t: 'ctx',  s: '    try {' },
+                { t: 'ctx',  s: '      return await this.renderToFile(invoiceId, tmpPath);' },
+                { t: 'add',  s: '+   } finally {' },
+                { t: 'add',  s: '+     await fs.rm(tmpDir, { recursive: true, force: true });' },
+                { t: 'add',  s: '+     release();' },
+                { t: 'ctx',  s: '    }' }
+              ]
+            },
+            {
+              file: 'src/services/invoice-exporter.test.ts',
+              adds: 46, dels: 0, protectedHit: false,
+              lines: [
+                { t: 'hunk', s: '@@ -0,0 +1,8 @@' },
+                { t: 'add',  s: '+ describe("InvoiceExporter concurrency", () => {' },
+                { t: 'add',  s: '+   it("serializes same invoiceId without EEXIST", async () => {' },
+                { t: 'add',  s: '+     const results = await Promise.all([exp.exportPdf("inv_1"), exp.exportPdf("inv_1")]);' },
+                { t: 'add',  s: '+     expect(results.every(b => b.byteLength > 0)).toBe(true);' },
+                { t: 'add',  s: '+   });' },
+                { t: 'add',  s: '+ });' }
+              ]
+            }
+          ],
+          logs: [{ type: 'text', ts: '待命', msg: '已就绪，点击「开始执行」后自动创建 Worktree 并运行任务。' }]
+        },
+        {
+          id: 'T-02',
+          title: '重构 Stripe Webhook 幂等校验中间件',
+          prompt: '将幂等键检查从内存 Map 迁移至数据库唯一索引，并处理重复事件返回 200。',
+          provider: 'codex',
+          model: 'o3-codex',
+          dependsOn: '',
+          retries: 2,
+          attempt: 0,
+          simStep: 0,
+          simOutcome: 'heal_then_guard',
+          duration: '—',
+          branch: 'ns/t-02-stripe-idempotency',
+          sessionId: 'sess_44b2e9',
+          status: 'queued',
+          verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+          verifyTail: '⚠ Diff Guard 拦截: 检测到修改受保护路径 migrations/019_webhook_events.sql\n✓ pnpm test passed (61 tests)',
+          aiSummary: [
+            '新增 webhook_events 幂等落库逻辑，重复事件直接返回 HTTP 200。',
+            '第 1 轮门禁因缺少事务 mock 失败，第 2 轮 Verify-Fix 自愈自动修复通过。',
+            '注意：AI 自动生成了迁移文件 migrations/019_webhook_events.sql，触发红线拦截，需人工拍板。'
+          ],
+          diffs: [
+            {
+              file: 'migrations/019_webhook_events.sql',
+              adds: 6, dels: 0, protectedHit: true,
+              lines: [
+                { t: 'hunk', s: '@@ -0,0 +1,6 @@' },
+                { t: 'add',  s: '+ CREATE TABLE IF NOT EXISTS webhook_events (' },
+                { t: 'add',  s: '+   event_id TEXT PRIMARY KEY,' },
+                { t: 'add',  s: '+   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()' },
+                { t: 'add',  s: '+ );' }
+              ]
+            },
+            {
+              file: 'src/middleware/stripe-idempotency.ts',
+              adds: 22, dels: 14, protectedHit: false,
+              lines: [
+                { t: 'hunk', s: '@@ -12,10 +12,18 @@ export async function checkIdempotency(req, res, next) {' },
+                { t: 'del',  s: '- if (seenEvents.has(event.id)) return res.status(200).json({ dup: true });' },
+                { t: 'add',  s: '+ const inserted = await db.insertWebhookEventIfAbsent(event.id);' },
+                { t: 'add',  s: '+ if (!inserted) return res.status(200).json({ deduplicated: true });' }
+              ]
+            }
+          ],
+          logs: [{ type: 'text', ts: '待命', msg: '已就绪，将演示「第1轮门禁失败 → 自动自愈 → Diff Guard 红线拦截」。' }]
+        },
+        {
+          id: 'T-03',
+          title: '为旧版账单查询接口添加分页游标兼容层',
+          prompt: '在保留 page/limit 入参的同时支持 cursor 分页，确保前端无感升级。',
+          provider: 'claude',
+          model: 'claude-sonnet-4',
+          dependsOn: 'T-01',
+          retries: 2,
+          attempt: 0,
+          simStep: 0,
+          simOutcome: 'pass',
+          duration: '—',
+          branch: 'ns/t-03-cursor-pagination',
+          sessionId: 'sess_77f0a1',
+          status: 'queued',
+          verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+          verifyTail: '✓ 54 tests passed\n✓ ESLint 0 errors',
+          aiSummary: [
+            '等待前置依赖 #T-01 完成后，自动基于 ns/t-01-invoice-pdf-lock 分支拉出 Worktree。',
+            '新增 base64 编码的 (created_at, id) 游标解析器，保留旧分页参数兼容。'
+          ],
+          diffs: [
+            {
+              file: 'src/api/invoices/list.ts',
+              adds: 34, dels: 6, protectedHit: false,
+              lines: [
+                { t: 'hunk', s: '@@ -18,6 +18,16 @@ export async function listInvoices(q: ListQuery) {' },
+                { t: 'add',  s: '+ if (q.cursor) {' },
+                { t: 'add',  s: '+   const { createdAt, id } = decodeCursor(q.cursor);' },
+                { t: 'add',  s: '+   return repo.listAfterCursor(createdAt, id, q.limit);' },
+                { t: 'add',  s: '+ }' }
+              ]
+            }
+          ],
+          logs: [{ type: 'text', ts: '待命', msg: '已配置前置分支依赖 #T-01，将在 #T-01 全绿通过后自动解锁启动。' }]
+        },
+        {
+          id: 'T-04',
+          title: '升级 React Email 模板并修复 Safari 表格错位',
+          prompt: '升级邮件模板库并确保账单明细在 Safari 17 下不换行错位。',
+          provider: 'claude',
+          model: 'claude-sonnet-4',
+          dependsOn: '',
+          retries: 2,
+          attempt: 0,
+          simStep: 0,
+          simOutcome: 'pass',
+          duration: '—',
+          branch: 'ns/t-04-email-template',
+          sessionId: 'sess_19d3b4',
+          status: 'queued',
+          verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+          verifyTail: '✓ 邮件模板类型检查通过\n✓ Safari 表格布局回归测试通过',
+          aiSummary: [
+            '升级邮件模板依赖，并用样式属性修复类型兼容问题。',
+            '完成 Safari 表格布局修复，通过独立门禁检查。'
+          ],
+          diffs: [
+            {
+              file: 'emails/receipt.tsx',
+              adds: 14, dels: 11, protectedHit: false,
+              lines: [
+                { t: 'hunk', s: '@@ -42,8 +42,10 @@ export function ReceiptEmail() {' },
+                { t: 'del',  s: '- <Section align="left">' },
+                { t: 'add',  s: '+ <Section style={{ textAlign: "left" }}>' }
+              ]
+            }
+          ],
+          logs: [{ type: 'text', ts: '待命', msg: '已就绪，将升级邮件模板并验证 Safari 表格布局。' }]
+        }
+      ]; */
+    }
+
+    function loadInitialState() {
+      const base = {
+        activeTab: 'tutorial',
+        shiftActive: false,
+        awakeEnabled: true,
+        maxConcurrency: 2,
+        rateLimited: false,
+        protectedPaths: ['.env*', 'migrations/*', 'package-lock.json'],
+        selectedMonitorRunId: '',
+        logFilter: 'all',
+        triageFilter: 'all',
+        selectedTriageId: '',
+        selectedDiffFileIdx: 0,
+        showVerifyLog: false,
+        showRetryBox: false,
+        pendingDiscardId: null,
+        verifyCmd: 'pnpm typecheck && pnpm test --run',
+        stopTime: '07:30',
+        nextIdNum: 5,
+        tasks: []
+      };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.tasks)) {
+            return { ...base, ...parsed, shiftActive: false };
+          }
+        }
+      } catch (_) {}
+      return base;
+    }
+
+    const desktop = window.nightshiftDesktop;
+    let demoMode = !desktop;
+    let demoState = demoMode ? loadInitialState() : null;
+    let state = demoState || createLocalState();
+    let activeRepo = null;
+    let modeReady = !desktop;
+    let switchingRepo = false;
+    let repositories = Object.create(null);
+    let demoProject = 'saas-billing-web';
+    let simTimer = null;
+    let localTimer = null;
+    let localDeadline = Infinity;
+    let awakeActive = false;
+    let latestAwakeRequest = 0;
+    let stoppingLocal = false;
+    let localActionId = null;
+    let lastSaveFailed = false;
+    let eventRenderTimer = null;
+    const inFlight = new Map();
+    const pendingStatuses = ['queued', 'running', 'verifying', 'cooling_down'];
+    const triageStatuses = ['ready_for_review', 'needs_human', 'budget_halted', 'merged', 'approved', 'published', 'discarded'];
+
+    function createLocalState() {
+      return {
+        activeTab: 'home', shiftActive: false, awakeEnabled: true, maxConcurrency: 2,
+        rateLimited: false,
+        protectedPaths: ['.env*', 'migrations/*', 'package-lock.json'], selectedMonitorRunId: '', logFilter: 'all',
+        triageFilter: 'all', selectedTriageId: '', selectedDiffFileIdx: 0, showVerifyLog: false,
+        showRetryBox: false, pendingDiscardId: null, nextIdNum: 1, tasks: [], verifyCmd: '', stopTime: '07:30',
+      };
+    }
+
+    function persistState() {
+      clearTimeout(settingsTimer);
+      if (backgroundActive) return Promise.resolve(false);
+      if (activeRepo) {
+        if (loadFailed) return Promise.resolve(false);
+        return desktop.saveState({ version: 1, selectedRepo: activeRepo.repoPath, repositories }).then(result => {
+          if (!result.ok) throw new Error(result.error);
+          return true;
+        }).catch(error => {
+          reportStorageError(error);
+          return false;
+        });
+      }
+      if (!demoMode) return;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          maxConcurrency: state.maxConcurrency,
+          awakeEnabled: state.awakeEnabled,
+          verifyCmd: state.verifyCmd,
+          stopTime: state.stopTime,
+          protectedPaths: state.protectedPaths,
+          nextIdNum: state.nextIdNum,
+          workbench: state.workbench,
+          tasks: state.tasks
+        }));
+      } catch (_) {}
+    }
+
+    function updateModeControls() {
+      document.dispatchEvent(new Event('nightshift:project-changed'));
+      updateLocalTools();
+      document.getElementById('projectTools').hidden = !activeRepo;
+      document.getElementById('qualitySettings').hidden = !activeRepo;
+      document.getElementById('settingsProject').textContent = activeRepo?.repoPath || '请先选择本地仓库。';
+      const select = document.getElementById('projectSelect');
+      const localOption = select.querySelector('[value="local"]');
+      const needsRepository = !demoMode && !activeRepo;
+      localOption.hidden = !activeRepo;
+      select.querySelector('[value="local-setup"]').hidden = !desktop;
+      select.querySelector('[value="pick-local"]').hidden = !desktop;
+      if (activeRepo) localOption.textContent = `本地 · ${activeRepo.name} (${activeRepo.branch})`;
+      select.value = activeRepo ? 'local' : 'local-setup';
+      select.title = select.selectedOptions[0]?.textContent || '';
+      document.getElementById('cfgVerifyCmd').value = state.verifyCmd;
+      document.getElementById('cfgStopTime').value = state.stopTime;
+      document.getElementById('queueModeHint').textContent = activeRepo
+        ? `真实执行 · ${activeRepo.repoPath}。仅运行可信仓库；独立门禁会以本机用户权限运行。`
+        : demoMode ? '当前为演示模式，不运行真实 CLI，也不修改仓库。'
+        : '先选择已有提交的本地 Git 仓库。真实执行需要本机已安装并登录 Claude Code 或 Codex。';
+      document.getElementById('engineModeLabel').textContent = demoMode ? '演示模式' : '真实本地执行';
+      document.getElementById('monitorStreamLabel').textContent = demoMode ? '演示日志' : '本地 CLI 实时日志';
+      document.getElementById('queueSettings').disabled = needsRepository;
+      document.getElementById('queueTaskActions').hidden = needsRepository;
+      document.getElementById('exportJsonBtn').disabled = needsRepository;
+      document.getElementById('newTaskForm').elements.provider.options[0].textContent = activeRepo ? 'Claude Code CLI' : 'Claude Code · Sonnet';
+      document.getElementById('newTaskForm').elements.provider.options[1].textContent = activeRepo ? 'Codex CLI' : 'Codex · o3-codex';
+      document.getElementById('simRateLimitBtn').hidden = !demoMode;
+    }
+
+    async function initializeDesktop() {
+      await aiSettings.initialize();
+      await aiTeam.initialize();
+      try {
+        const saved = await desktop.loadState();
+        const live = await desktop.currentShift();
+        if (live || bufferedShift) {
+          bufferedShift = bufferedShift || live;
+          return;
+        }
+        if (saved?.version === 1) {
+          for (const [repoPath, profile] of Object.entries(saved.repositories || {})) {
+            if (profile.repo?.repoPath !== repoPath || !Array.isArray(profile.queue?.tasks)) continue;
+            const queue = { ...createLocalState(), ...profile.queue, shiftActive: false, rateLimited: false,
+              pendingDiscardId: null, showRetryBox: false, tasks: localShift.recoverInterruptedTasks(profile.queue.tasks) };
+            repositories[repoPath] = { ...profile, queue };
+          }
+          const profile = repositories[saved.selectedRepo];
+          if (profile) {
+            activeRepo = profile.repo;
+            state = profile.queue;
+            state.activeTab = 'home';
+          }
+        }
+      } catch (error) {
+        loadFailed = true;
+        reportStorageError(error);
+      } finally {
+        modeReady = true;
+        if (bufferedShift) {
+          receiveShift(bufferedShift);
+          bufferedShift = null;
+          return;
+        }
+        updateModeControls();
+        renderAll();
+      }
+    }
+
+    function addLocalLog(task, type, message) {
+      if (!message) return;
+      task.logs.push({ type, ts: nowClock(), msg: redactSecrets(message) });
+      if (task.logs.length > 250) task.logs.splice(0, task.logs.length - 250);
+    }
+
+    async function syncKeepAwake() {
+      const request = ++latestAwakeRequest;
+      try {
+        const result = await desktop.setKeepAwake(state.shiftActive && state.awakeEnabled);
+        if (request === latestAwakeRequest) awakeActive = Boolean(result.active);
+      } catch (error) {
+        if (request === latestAwakeRequest) awakeActive = false;
+        showToast(`防休眠锁操作失败：${error.message}`, 'amber');
+      }
+      if (activeRepo) renderSections(renderHeader);
+    }
+
+    function finishLocalShift(message) {
+      resetRunProtection();
+      clearInterval(localTimer);
+      localTimer = null;
+      state.shiftActive = false;
+      if (!inFlight.size) finishShiftReport();
+      state.rateLimited = false;
+      syncKeepAwake();
+      desktop.updateTray('').catch(() => {});
+      if (message) {
+        showToast(message, 'sky');
+        desktop.notify('归栈', message).catch(() => {});
+      }
+      persistState();
+      renderAll();
+    }
+
+    async function stopLocalShift(message, alreadyStopped = false) {
+      if (stoppingLocal) return;
+      stoppingLocal = true;
+      finishLocalShift(message);
+      for (const task of state.tasks.filter(task => task.status === 'cooling_down')) {
+        task.status = 'needs_human';
+        task.reason = '限流退避已取消，可手动重新入队。';
+      }
+      try {
+        if (!alreadyStopped) await desktop.stopAll();
+      } catch (error) {
+        showToast(`停止任务失败：${error.message}`, 'rose');
+      } finally {
+        stoppingLocal = false;
+        persistState();
+        renderAll();
+      }
+    }
+
+    function tickLocalShift() {
+      if (!state.shiftActive) return;
+      if (inFlight.size) pollActiveScopes();
+      updateShiftTray();
+      if (lastSaveFailed || pausedByUser || startingShift) {
+        if (Date.now() >= localDeadline && !inFlight.size) finishLocalShift('已到停止派发时间。');
+        return;
+      }
+      const now = Date.now();
+      const cutoff = now >= localDeadline;
+      if (!cutoff && !allowResourceDispatch(now)) return;
+      let waiting = false;
+      let blocked = false;
+      const taskIndex = new Map(state.tasks.map(task => [task.id, task]));
+      if (!cutoff) {
+        for (const task of state.tasks) {
+          if (inFlight.size >= Math.min(state.maxConcurrency, resourceLimit)) break;
+          if (blockedProviders.has(task.provider)) { blocked = true; continue; }
+          const eligibility = localShift.getQueueEligibility(task, taskIndex, now);
+          waiting ||= Boolean(eligibility.waiting);
+          blocked ||= Boolean(eligibility.blocked);
+          if (!eligibility.ready || inFlight.has(task.id)) continue;
+          if (hasScopeConflict(task, [...inFlight.values()].map(run => run.task))) continue;
+          dispatchLocalTask(task, eligibility);
+        }
+      }
+      state.rateLimited = state.tasks.some(task => task.status === 'cooling_down' && task.cooldownUntil > now);
+      if (inFlight.size || (!cutoff && waiting)) {
+        if (state.activeTab === 'monitor') renderSections(renderMonitor);
+        return;
+      }
+      finishLocalShift(cutoff ? '已到停止派发任务时间，正在排队的任务留待下次。'
+        : blockedProviders.size ? `${[...blockedProviders].join('、')} 异常暂停，剩余任务已保留。`
+        : blocked ? '已停止派发：剩余任务的前置任务未通过，请先处理前置任务。' : '本批次执行已结束，请前往交付中心。');
+    }
+
+    async function dispatchLocalTask(task, eligibility) {
+      if (!task.worktree) task.baseBranch = activeRepo.branch;
+      const run = { task, started: Date.now(), provider: task.provider, pending: true };
+      const previousStatus = task.status;
+      inFlight.set(task.id, run);
+      task.status = 'running';
+      task.reason = '';
+      task.commitSha = '';
+      task.duration = '—';
+      state.selectedMonitorRunId = task.id;
+      const config = { repoPath: activeRepo.repoPath, verifyCmd: task.verifyCmd || state.verifyCmd,
+        protectedPaths: state.protectedPaths.slice(), gates: state.gates, baselineEnabled: state.baselineEnabled,
+        crossReview: state.crossReview };
+      try {
+        let baseRef = eligibility.baseRef;
+        if (eligibility.baseRefs) {
+          baseRef = await desktop.resolveDependencyBase(config.repoPath, eligibility.baseRefs);
+          if (task.worktree && task.worktree.baseSha !== baseRef) throw new Error('前置提交已变化，不能直接复用旧工作区，请人工核对。');
+        }
+        config.developmentRules = provideDevelopmentRules(task);
+        config.projectContext = task.verifyOnly ? null : task.projectContext;
+        task.checkpoint = '准备派发';
+        const saved = await persistState();
+        if (!saved || lastSaveFailed || !state.shiftActive || pausedByUser || run.canceled || !navigator.onLine || offlineSince || Date.now() >= localDeadline) {
+          task.status = run.canceled ? 'needs_human' : previousStatus;
+          task.reason = run.canceled ? '已取消派发' : '未启动 CLI，保留任务。';
+          return;
+        }
+        run.pending = false;
+        const previousShift = { shiftStartedAt: task.shiftStartedAt };
+        task.shiftStartedAt = state.shiftStartedAt;
+        const result = await desktop.runLocalTask({
+          id: task.id, title: task.title, prompt: task.prompt, runtime: task.provider, model: task.model, feedback: task.feedback, timeoutMin: task.timeoutMin,
+          attempt: task.attempt, retries: task.retries, worktree: task.worktree, sessionId: task.sessionId,
+          baseRef: baseRef || (activeRepo.branch === 'HEAD' ? 'HEAD' : `refs/heads/${activeRepo.branch}`),
+        }, config);
+        if (result.deferred) {
+          run.pending = true;
+          localDeadline = Date.now();
+          Object.assign(task, previousShift, { status: previousStatus, checkpoint: '未启动', reason: result.reason });
+          return;
+        }
+        task.status = ({ pr_ready: 'ready_for_review', canceled: 'needs_human' })[result.status] || result.status;
+        task.reason = redactSecrets(result.reason);
+        task.failureKind = result.failureKind || '';
+        task.checkpoint = result.commitSha ? '已生成隔离提交' : '本次执行已结束';
+        task.gateResults = redactReport(result.gateResults || []);
+        task.reviewResults = redactReport(result.reviewResults || []);
+        task.sessionId = result.sessionId;
+        task.attempt = result.attempt;
+        task.commitSha = result.commitSha;
+        task.diffs = result.diffs;
+        task.verifyTail = redactSecrets(result.verifyOutput);
+        task.verify = { test: result.verifyPassed === null ? 'pending' : result.verifyPassed ? 'pass' : 'fail',
+          diffGuard: result.guard ? (result.guard.ok ? 'pass' : 'fail') : 'pending' };
+        task.aiSummary = result.summary ? [redactSecrets(result.summary)] : [];
+        recordProviderResult(task, result);
+        const switched = state.shiftActive && !run.canceled && scheduleFallback(task, result);
+        if (!switched && task.status === 'cooling_down') {
+          task.rateRetries = (task.rateRetries || 0) + 1;
+          if (run.canceled || result.canceled) {
+            task.status = 'needs_human';
+            task.reason = '任务已取消，未继续退避。';
+          } else if (task.rateRetries > 2 || !state.shiftActive) {
+            task.status = 'needs_human';
+            task.reason = state.shiftActive ? '两次退避后仍被限流，请稍后手动重试。' : '批次已停止，未继续退避。';
+          } else {
+            const seconds = task.rateRetries === 1 ? 60 : 120;
+            task.cooldownUntil = Date.now() + seconds * 1000;
+            task.reason += `，${seconds} 秒后重试。`;
+          }
+        }
+        addLocalLog(task, 'verify', task.reason || '门禁与差异检查通过，已保存隔离提交。');
+        if (task.verify.diffGuard === 'fail') desktop.notify('归栈 红线拦截', `#${task.id} ${task.reason}`).catch(() => {});
+      } catch (error) {
+        task.status = 'needs_human';
+        task.reason = redactSecrets(error.message);
+        addLocalLog(task, 'verify', error.message);
+      } finally {
+        inFlight.delete(task.id);
+        task.finishedAt = Date.now();
+        const elapsedSeconds = Math.floor((Date.now() - run.started) / 1000);
+        task.duration = `${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s`;
+        if (!state.shiftActive && !inFlight.size) finishShiftReport();
+        if (!lastSaveFailed || !run.pending) await persistState();
+        renderAll();
+        if (state.shiftActive) tickLocalShift();
+      }
+    }
+
+    function handleDesktopEvent(event) {
+      if (['cost', 'review_cost'].includes(event.type)) return;
+      if (event.type === 'shift_snapshot') return receiveShift(event);
+      if (handleTrayAction(event.type)) return;
+      if (event.type === 'stop_requested') {
+        if (activeRepo) stopLocalShift(event.message, true);
+        else if (demoMode && state.shiftActive) {
+          state.shiftActive = false;
+          stopEngine();
+          persistState();
+          renderAll();
+        }
+        return;
+      }
+      if (!activeRepo) return;
+      const run = inFlight.get(event.taskId);
+      const task = state.tasks.find(task => task.id === event.taskId);
+      if (!run || !task) return;
+      const checkpoint = { worktree_created: '隔离目录已创建', agent_started: 'AI 执行中', verify_started: '执行门禁中' }[event.type];
+      if (checkpoint) task.checkpoint = checkpoint;
+      if (event.worktree) {
+        task.worktree = event.worktree;
+        task.branch = event.worktree.branchName;
+      }
+      if (event.sessionId) task.sessionId = event.sessionId;
+      if (event.type === 'agent_started') {
+        task.attempt = event.attempt;
+        task.status = 'running';
+      }
+      if (event.type === 'verify_started') task.status = 'verifying';
+      const type = event.phase === 'verify' || event.type === 'verify_started' ? 'verify' : event.type === 'stdout' ? 'tool' : 'text';
+      addLocalLog(task, type, event.message);
+      if (!['stdout', 'stderr'].includes(event.type)) persistState();
+      if (!eventRenderTimer) eventRenderTimer = setTimeout(() => {
+        eventRenderTimer = null;
+        if (activeRepo && state.activeTab === 'monitor') renderSections(renderMonitor);
+      }, 200);
+    }
+
+    function nowClock() {
+      const d = new Date();
+      return d.toTimeString().slice(0, 8);
+    }
+
+    // ==================== LIVE NIGHT-SHIFT ORCHESTRATOR ENGINE ====================
+    function startEngine() {
+      stopEngine();
+      simTimer = setInterval(tickOrchestrator, 1400);
+    }
+
+    function stopEngine() {
+      if (simTimer) {
+        clearInterval(simTimer);
+        simTimer = null;
+      }
+    }
+
+    function depSatisfied(task) {
+      if (!task.dependsOn) return true;
+      const dep = state.tasks.find(t => t.id === task.dependsOn);
+      if (!dep) return true;
+      return dep.status === 'ready_for_review' || dep.status === 'merged';
+    }
+
+    function tickOrchestrator() {
+      if (!state.shiftActive) {
+        stopEngine();
+        return;
+      }
+
+      // 1. Dispatch queued tasks up to maxConcurrency
+      let activeRuns = state.tasks.filter(t => t.status === 'running' || t.status === 'verifying');
+      if (activeRuns.length < state.maxConcurrency && !state.rateLimited) {
+        for (const t of state.tasks) {
+          if (activeRuns.length >= state.maxConcurrency) break;
+          if (t.status === 'queued' && depSatisfied(t)) {
+            t.status = 'running';
+            t.attempt = Math.max(1, t.attempt + 1);
+            t.simStep = 1;
+            t.duration = '0m 10s';
+            t.logs.push({
+              type: 'text',
+              ts: nowClock(),
+              msg: `Worktree 已创建 (${t.branch})，启动 ${t.provider} 会话 ${t.sessionId || 'sess_live'} (attempt ${t.attempt})...`
+            });
+            state.selectedMonitorRunId = t.id;
+            activeRuns.push(t);
+          }
+        }
+      }
+
+      // 2. Advance each active task through the state machine
+      for (const t of activeRuns) {
+        if (state.rateLimited) continue;
+
+        t.simStep += 1;
+        t.duration = `${Math.floor(t.simStep * 1.2)}m ${(t.simStep * 13) % 60}s`;
+
+        if (t.simStep === 2) {
+          t.logs.push({ type: 'tool', ts: nowClock(), msg: '[Read/Edit] 正在 Worktree 中修改代码并补充单元测试...' });
+        } else if (t.simStep === 3) {
+          t.status = 'verifying';
+          t.logs.push({ type: 'verify', ts: nowClock(), msg: `[Verify #${t.attempt}] 独立执行门禁: ${document.getElementById('cfgVerifyCmd').value}` });
+        } else if (t.simStep === 4 && t.simOutcome === 'heal_then_guard' && t.attempt === 1) {
+          t.status = 'running';
+          t.attempt = 2;
+          t.simStep = 2;
+          t.logs.push({ type: 'verify', ts: nowClock(), msg: '[Verify #1] FAIL: mock 缺少事务方法 -> 截取尾部报错回喂原 session 自动修复 (attempt 2)' });
+        } else if (t.simStep >= 4) {
+          const hitProtected = t.diffs.some(d => d.protectedHit);
+          if (hitProtected) {
+            t.status = 'needs_human';
+            t.verify = { typecheck: 'pass', test: 'pass', lint: 'pass', diffGuard: 'fail' };
+            t.logs.push({ type: 'verify', ts: nowClock(), msg: '[Diff Guard] 命中受保护路径 migrations/* -> 阻断自动提 PR，转入需人工介入' });
+            showToast(`#${t.id} 门禁通过但命中红线路径，等待人工确认`, 'amber');
+          } else {
+            t.status = 'ready_for_review';
+            t.verify = { typecheck: 'pass', test: 'pass', lint: 'pass', diffGuard: 'pass' };
+            t.logs.push({ type: 'verify', ts: nowClock(), msg: `[Verify #${t.attempt}] EXIT 0 · Diff Guard 通过 -> 转入交付中心` });
+            showToast(`#${t.id} 全绿通过门禁，已进入交付中心！`, 'emerald');
+          }
+        }
+      }
+
+      // 3. Check if all runnable tasks finished
+      const remaining = state.tasks.some(t => ['queued', 'running', 'verifying', 'cooling_down'].includes(t.status));
+      if (!remaining && state.shiftActive) {
+        state.shiftActive = false;
+        stopEngine();
+        showToast('本批次任务已全部完成，请前往「交付中心」验收。', 'emerald');
+      }
+
+      persistState();
+      renderAll();
+    }
+
+    // ==================== HELPERS ====================
+    const statusMeta = {
+      queued:           { label: '排队中',     cls: 'bg-slate-800 text-slate-300 border-slate-700', dot: 'bg-slate-400' },
+      running:          { label: '执行中',     cls: 'bg-sky-500/15 text-sky-300 border-sky-500/30', dot: 'bg-sky-400 animate-pulse' },
+      verifying:        { label: '门禁校验中', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', dot: 'bg-indigo-400 animate-pulse' },
+      cooling_down:     { label: '限流退避',   cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' },
+      ready_for_review: { label: '全绿待验收', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', dot: 'bg-emerald-400' },
+      needs_human:      { label: '需人工介入', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' },
+      budget_halted:    { label: '历史中断',   cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30', dot: 'bg-rose-400' },
+      approved:         { label: '已本地验收', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', dot: 'bg-emerald-500' },
+      published:        { label: '已创建 PR', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', dot: 'bg-emerald-500' },
+      merged:           { get label() { return activeRepo ? '已合入本地' : '已合入/PR'; }, cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20', dot: 'bg-emerald-500' },
+      discarded:        { label: '已丢弃',     cls: 'bg-slate-800/60 text-slate-500 border-slate-800', dot: 'bg-slate-600' },
+    };
+
+    function showToast(msg, tone = 'emerald') {
+      const wrap = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        emerald: 'border-emerald-500/40 bg-obsidian-900 text-emerald-200',
+        amber:   'border-amber-500/40 bg-obsidian-900 text-amber-200',
+        rose:    'border-rose-500/40 bg-obsidian-900 text-rose-200',
+        sky:     'border-sky-500/40 bg-obsidian-900 text-sky-200',
+      };
+      el.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 transition-all ${colors[tone] || colors.emerald}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 250);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function getTaskReason(task) {
+      return task?.status === 'budget_halted' ? '历史执行已中断，请核对现场后手动重试。' : task?.reason || '';
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderSections(...sectionRenderers) {
+      sectionRenderers.forEach(renderSection => renderSection());
+      if (document.querySelector('i[data-lucide]')) {
+        window.lucide?.createIcons({ attrs: { 'aria-hidden': 'true' } });
+      }
+    }
+
+    function renderEmptyState({ icon, title, description, action, actionLabel }) {
+      return `
+        <div class="empty-state">
+          <div class="empty-icon" aria-hidden="true">
+            <i data-lucide="${escapeHtml(icon)}" class="w-5 h-5"></i>
+          </div>
+          <h2 class="text-sm font-semibold text-slate-100">${escapeHtml(title)}</h2>
+          <p class="mt-1.5 max-w-md text-xs leading-relaxed text-slate-400">${escapeHtml(description)}</p>
+          ${action ? `<button data-empty-action="${escapeHtml(action)}" class="mt-4 px-3.5 py-2 rounded-lg border border-accent-500/40 bg-accent-500/15 hover:bg-accent-500/25 text-xs font-medium text-accent-200">${escapeHtml(actionLabel)}</button>` : ''}
+        </div>
+      `;
+    }
+
+    function renderHeader() {
+      const queuedCount = state.tasks.filter(task => pendingStatuses.includes(task.status)).length;
+      const triageCount = state.tasks.filter(t => ['ready_for_review', 'needs_human', 'budget_halted'].includes(t.status)).length;
+      document.getElementById('badgeQueueCount').textContent = queuedCount;
+      document.getElementById('badgeTriageCount').textContent = triageCount;
+
+      document.querySelectorAll('.nav-tab').forEach(button => {
+        button.setAttribute('aria-current', String(button.dataset.tab === state.activeTab));
+      });
+
+      const qualityChecks = state.gates?.length ? `${state.gates.length} 阶段检查` : state.verifyCmd ? '已设置检查命令' : '未设置默认检查';
+      document.getElementById('executionLimits').textContent = !activeRepo && !demoMode ? '选择项目后配置执行限制。' :
+        `并发上限 ${state.maxConcurrency} · ${state.stopTime} 停止派发 · ${qualityChecks}`;
+
+      const pulse = document.getElementById('monitorPulse');
+      const shiftBtn = document.getElementById('toggleShiftBtn');
+      const awakeLabel = document.getElementById('awakeLabel');
+      const hasAwakeLock = activeRepo ? awakeActive : state.awakeEnabled;
+      shiftBtn.disabled = !modeReady || switchingRepo || stoppingLocal || (!state.shiftActive && inFlight.size > 0);
+      shiftBtn.dataset.running = String(state.shiftActive);
+      if (state.shiftActive) {
+        pulse.classList.remove('hidden');
+        shiftBtn.innerHTML = `<i data-lucide="square" class="w-4 h-4"></i><span>${demoMode ? '暂停执行' : activeSchedule ? '取消计划' : '停止批次'}</span>`;
+        awakeLabel.innerHTML = hasAwakeLock
+          ? (activeRepo ? '<i data-lucide="coffee" class="w-3 h-3"></i>防休眠已锁定' : '演示防休眠')
+          : '<i data-lucide="moon" class="w-3 h-3"></i>防休眠未开启';
+        awakeLabel.className = hasAwakeLock ? 'text-emerald-400 flex items-center gap-1' : 'text-amber-400 flex items-center gap-1';
+      } else {
+        pulse.classList.add('hidden');
+        shiftBtn.innerHTML = !demoMode && !activeRepo
+          ? '<i data-lucide="folder-open" class="w-4 h-4"></i><span>选择本地仓库</span>'
+          : `<i data-lucide="play" class="w-4 h-4"></i><span>${demoMode ? '开始执行（演示）' : '开始执行'}</span>`;
+        awakeLabel.innerHTML = '<i data-lucide="coffee" class="w-3 h-3"></i>防休眠待机';
+        awakeLabel.className = 'text-slate-400 flex items-center gap-1';
+      }
+    }
+
+    const expandedPrompts = new WeakSet();
+
+    function isQueueCleanupLocked() {
+      return !modeReady || (!demoMode && !activeRepo) || Boolean(backgroundActive || activeSchedule || state.shiftActive ||
+        startingShift || switchingRepo || localActionId || stoppingLocal || inFlight.size || loadFailed || lastSaveFailed);
+    }
+
+    function renderQueue() {
+      document.querySelectorAll('.conc-btn').forEach(btn => {
+        const val = Number(btn.dataset.conc);
+        const active = val === state.maxConcurrency;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.className = `conc-btn flex-1 py-1 rounded text-xs font-mono border transition-colors ${
+          active ? 'bg-accent-500/20 text-accent-300 border-accent-500/50' : 'bg-obsidian-950 text-slate-400 border-slate-800 hover:border-slate-700'
+        }`;
+      });
+
+      const awakeBtn = document.getElementById('toggleAwakeBtn');
+      awakeBtn.setAttribute('aria-checked', String(state.awakeEnabled));
+      awakeBtn.className = `w-9 h-5 rounded-full relative transition-colors ${state.awakeEnabled ? 'bg-accent-500' : 'bg-slate-700'}`;
+      awakeBtn.innerHTML = `<span class="switch-knob block w-3.5 h-3.5 rounded-full absolute top-0.5 transition-all ${state.awakeEnabled ? 'right-0.5' : 'left-0.5'}"></span>`;
+
+      const pathBox = document.getElementById('protectedPathsList');
+      pathBox.innerHTML = state.protectedPaths.map((p, idx) => `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/10 text-rose-300 border border-rose-500/25 font-mono text-[11px]">
+          ${escapeHtml(p)}
+          <button data-rm-path="${idx}" class="hover:text-rose-400 ml-0.5" aria-label="移除保护路径">&times;</button>
+        </span>
+      `).join('') + `
+        <button id="addProtectedPathBtn" class="px-2 py-0.5 rounded bg-obsidian-950 hover:bg-obsidian-800 text-slate-400 border border-dashed border-slate-700 text-[11px]">+ 添加路径</button>
+      `;
+
+      document.getElementById('queueSummaryPill').textContent = `共 ${state.tasks.length} 单`;
+
+      const cleanupLocked = isQueueCleanupLocked();
+      const cleanupTasks = localShift.getHistoryCleanupTasks(state.tasks);
+      const cleanupButton = document.getElementById('clearHistoryTasksBtn');
+      cleanupButton.hidden = !activeRepo;
+      cleanupButton.disabled = cleanupLocked || !cleanupTasks.length;
+      cleanupButton.textContent = `清理历史任务 (${cleanupTasks.length})`;
+      cleanupButton.title = '仅清理已合并、已验收、已发布、已丢弃且无 Worktree、未被保留任务引用的记录；不删除代码、分支或历史报告。';
+
+      const list = document.getElementById('queueListContainer');
+      if (state.tasks.length === 0) {
+        const emptyQueueMessage = !demoMode && !activeRepo
+          ? '队列为空。请先点击右上角「选择本地仓库」。'
+          : '队列为空，点击「新建任务」或「批量添加任务」添加任务。';
+        list.innerHTML = renderEmptyState({ icon: 'list-todo', title: '暂无任务', description: emptyQueueMessage });
+        return;
+      }
+
+      list.innerHTML = state.tasks.map((t, idx) => {
+        const sm = t.reportOnly && t.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[t.status] || statusMeta.queued;
+        const removalReason = activeRepo ? localShift.getTaskRemovalReason(t, state.tasks) : '';
+        const removalLabel = activeRepo && localShift.isHistoryTask(t) ? '清理历史任务' : '删除任务';
+        return `
+          <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-obsidian-850/60 transition-colors">
+            <div class="flex items-start gap-3 min-w-0">
+              <div class="flex flex-col gap-0.5 pt-0.5 shrink-0">
+                <button data-move-up="${idx}" aria-label="上移任务" class="text-slate-500 hover:text-slate-200 disabled:opacity-20" ${idx === 0 ? 'disabled' : ''}><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+                <button data-move-down="${idx}" aria-label="下移任务" class="text-slate-500 hover:text-slate-200 disabled:opacity-20" ${idx === state.tasks.length - 1 ? 'disabled' : ''}><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-[11px] text-slate-500">#${t.id}</span>
+                  <span class="text-sm font-medium text-slate-100 truncate">${escapeHtml(t.title)}</span>
+                  <span class="task-status ${sm.cls}" role="status" aria-label="任务状态：${escapeHtml(sm.label)}">
+                    <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>${sm.label}
+                  </span>
+                  ${t.dependsOn ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">依赖 #${escapeHtml(localShift.dependencyIds(t).join('、#'))}</span>` : ''}
+                </div>
+                <button type="button" class="task-prompt" data-prompt-index="${idx}" aria-expanded="${expandedPrompts.has(t)}">
+                  <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                  <span>${escapeHtml(t.prompt)}</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center gap-3 shrink-0 pl-7 sm:pl-0">
+              <span class="max-w-[14rem] truncate px-2 py-0.5 rounded bg-obsidian-950 border border-slate-800 text-[11px] font-mono text-slate-300" title="${escapeHtml(activeRepo && t.model || '')}">${t.provider}${activeRepo && t.model ? ` · ${escapeHtml(t.model)}` : ''}</span>
+              <span class="text-[11px] text-slate-500 hidden md:inline">自愈 ${t.retries} 轮</span>
+              <button data-del-task="${t.id}" ${cleanupLocked || removalReason ? 'disabled' : ''} class="p-1.5 rounded hover:bg-rose-500/15 text-slate-500 hover:text-rose-300 transition-colors disabled:opacity-30" title="${escapeHtml(removalReason || removalLabel)}" aria-label="${removalLabel} #${escapeHtml(t.id)}">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMonitor() {
+      const runningCount = state.tasks.filter(t => t.status === 'running' || t.status === 'verifying').length;
+      document.getElementById('kpiSlots').textContent = `${runningCount} / ${state.maxConcurrency}`;
+
+      const finished = state.tasks.filter(task => triageStatuses.includes(task.status) && (!activeRepo || ['pass', 'fail'].includes(task.verify.test)));
+      const passed = finished.filter(t => t.verify.test === 'pass').length;
+      document.getElementById('kpiPassRate').textContent = finished.length ? `${Math.round((passed / finished.length) * 100)}% (${passed}/${finished.length})` : '等待首个门禁';
+
+      const rStat = document.getElementById('kpiRateStatus');
+      const rSub = document.getElementById('kpiRateSub');
+      if (state.rateLimited) {
+        rStat.textContent = '429 限流退避中';
+        rStat.className = 'text-base font-semibold text-amber-300 mt-1.5';
+        rSub.textContent = activeRepo ? '60 / 120 秒退避，最多重试两次' : '将在重置窗口自动续跑，不丢进度';
+      } else if (state.shiftActive) {
+        rStat.textContent = activeRepo ? (awakeActive ? '防休眠锁定 · 调度中' : '常规调度中') : '演示调度中';
+        rStat.className = 'text-base font-semibold text-emerald-300 mt-1.5';
+        rSub.textContent = activeRepo && Date.now() >= localDeadline ? '已到截止时间，等待在途任务结束' : `截止时间 ${state.stopTime || '未设置'}`;
+      } else {
+        rStat.textContent = '待机中';
+        rStat.className = 'text-base font-semibold text-slate-300 mt-1.5';
+        rSub.textContent = '点击右上角「开始执行」运行任务';
+      }
+
+      const guardHit = state.tasks.some(t => t.verify.diffGuard === 'fail');
+      const breakers = [
+        { name: '独立门禁自愈', status: 'ok', desc: activeRepo && !state.verifyCmd.trim() ? '未配置门禁' : 'Verify-Fix 自动修' },
+        { name: '重复失败检测', status: 'ok', desc: activeRepo ? '连续 4 次相同门禁错误' : '连续 4 次同错止损' },
+        { name: '429 限流退避', status: state.rateLimited ? 'warn' : 'ok', desc: state.rateLimited ? '冷却等待中' : '未触发限流' },
+        { name: 'Diff 红线校验', status: guardHit ? 'warn' : 'ok', desc: guardHit ? '命中受保护路径' : '无越权修改' },
+      ];
+      document.getElementById('breakersGrid').innerHTML = breakers.map(breaker => {
+        const style = breaker.status === 'warn'
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+          : 'border-slate-800 bg-obsidian-850 text-slate-200';
+        const dot = breaker.status === 'warn' ? 'bg-amber-400' : 'bg-emerald-400';
+        return `
+          <div class="rounded-lg border p-2.5 ${style}">
+            <div class="flex items-center gap-1.5 text-xs font-medium">
+              <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>
+              <span>${breaker.name}</span>
+            </div>
+            <div class="text-[11px] opacity-75 font-mono mt-1">${breaker.desc}</div>
+          </div>
+        `;
+      }).join('');
+
+      const runList = document.getElementById('monitorRunList');
+      runList.innerHTML = state.tasks.map(t => {
+        const sm = t.reportOnly && t.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[t.status] || statusMeta.queued;
+        const selected = t.id === state.selectedMonitorRunId;
+        return `
+          <button data-sel-run="${t.id}" aria-current="${selected}" class="w-full text-left px-3.5 py-3 transition-colors ${selected ? 'bg-obsidian-800/90 border-l-2 border-accent-400' : 'hover:bg-obsidian-850/60'}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[11px] text-slate-400">#${t.id} · ${t.provider}</span>
+              <span class="task-status ${sm.cls}" role="status" aria-label="任务状态：${escapeHtml(sm.label)}">
+                <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>${sm.label}
+              </span>
+            </div>
+            <div class="text-xs font-medium text-slate-100 mt-1 truncate">${escapeHtml(t.title)}</div>
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-500 mt-1">
+              <span>${t.duration}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const activeRun = state.tasks.find(t => t.id === state.selectedMonitorRunId) || state.tasks[0];
+      const logBody = document.getElementById('terminalLogBody');
+      document.getElementById('killRunBtn').disabled = !activeRun || !['running', 'verifying', 'cooling_down'].includes(activeRun.status);
+      document.querySelectorAll('.log-filter-btn').forEach(btn => {
+        const active = btn.dataset.logfilter === state.logFilter;
+        btn.disabled = !activeRun;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.className = `log-filter-btn px-2 py-1 rounded text-[11px] disabled:opacity-40 ${active ? 'bg-slate-800 text-slate-100 font-medium' : 'text-slate-400 hover:bg-slate-800/60'}`;
+      });
+      if (!activeRun) {
+        runList.innerHTML = '<p class="p-3.5 text-xs text-slate-400">暂无任务记录</p>';
+        document.getElementById('termTitle').textContent = '实时日志';
+        document.getElementById('termMeta').textContent = '';
+        logBody.innerHTML = renderEmptyState({ icon: 'terminal', title: '暂无运行日志',
+          description: '先在任务中心添加任务，点击「开始执行」后即可在这里查看实时日志。', action: 'queue', actionLabel: '前往任务中心' });
+        return;
+      }
+      document.getElementById('termTitle').textContent = `#${activeRun.id} ${activeRun.title}`;
+      document.getElementById('termMeta').textContent = `worktree: ${activeRun.branch} · session: ${activeRun.sessionId || '待创建'} · attempt ${activeRun.attempt || 0}`;
+
+      const filteredLogs = activeRun.logs.filter(log => !['cost', 'review_cost'].includes(log.type) &&
+        (state.logFilter === 'all' || log.type === state.logFilter))
+        .map(log => ({ ...log, msg: formatCliLog(log.msg) })).filter(log => log.msg);
+      logBody.innerHTML = filteredLogs.length ? filteredLogs.map(l => {
+        const color = l.type === 'verify' ? 'text-amber-300' : l.type === 'tool' ? 'text-sky-300' : 'text-slate-300';
+        return `<div class="log-line"><span>${l.ts}</span><span class="${color}">${escapeHtml(l.msg)}</span></div>`;
+      }).join('') : `<div class="text-slate-400">${state.logFilter === 'all' ? '该任务尚未输出日志。' : '当前筛选条件下暂无日志。'}</div>`;
+      logBody.scrollTop = logBody.scrollHeight;
+    }
+
+    function finishShiftReport() {
+      const report = reviewTools.createReport(state, activeRepo?.name || '未选择仓库', statusMeta);
+      if (!report) return;
+      state.lastShiftReport = redactReport(report);
+      if (activeRepo && report.rows.length) desktop.saveReport(activeRepo.repoPath, state.lastShiftReport)
+        .catch(error => showToast(`历史报告保存失败：${error.message}`, 'rose'));
+      renderShiftReport();
+      return report;
+    }
+
+    function renderShiftReport() {
+      const report = state.lastShiftReport ? reviewTools.snapshot(state.lastShiftReport) : null;
+      document.getElementById('shiftReport').hidden = !report;
+      if (!report) return;
+      document.getElementById('shiftSummary').textContent = `${new Date(report.shiftStartedAt).toLocaleString()} · ${report.summary}`;
+      document.getElementById('shiftReportText').textContent = redactSecrets(reviewTools.markdown(report));
+    }
+
+    document.getElementById('exportReportBtn').addEventListener('click', () => {
+      const report = state.lastShiftReport;
+      if (!report) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([redactSecrets(reviewTools.markdown(report))], { type: 'text/markdown;charset=utf-8' }));
+      link.download = `nightshift-${report.shiftStartedAt}.md`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    });
+
+    function getTriageTasks() {
+      const order = { ready_for_review: 1, needs_human: 2, budget_halted: 3, merged: 4, approved: 4, published: 4, discarded: 5 };
+      const list = state.tasks
+        .filter(task => triageStatuses.includes(task.status))
+        .slice()
+        .sort((a, b) => (order[a.status] || 9) - (order[b.status] || 9));
+      return list.filter(task => reviewTools.matches(task, state.triageFilter));
+    }
+
+    function renderTriage() {
+      renderShiftReport();
+      const completedTasks = state.tasks.filter(task => triageStatuses.includes(task.status));
+      const countTasks = filter => completedTasks.filter(task => reviewTools.matches(task, filter)).length;
+      const progress = document.getElementById('triageProgressText');
+      const progressText = `已产出 ${completedTasks.length} 单 · 待验收 ${countTasks('pending')} 单`;
+      if (progress.textContent !== progressText) progress.textContent = progressText;
+
+      document.querySelectorAll('.triage-filter').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.tfilter === state.triageFilter));
+        button.querySelector('[data-filter-count]').textContent = countTasks(button.dataset.tfilter);
+      });
+
+      const items = getTriageTasks();
+      const listEl = document.getElementById('triageList');
+      const detailEl = document.getElementById('triageDetail');
+      listEl.hidden = !items.length;
+      if (!items.length) {
+        listEl.replaceChildren();
+        if (completedTasks.length) {
+          detailEl.innerHTML = renderEmptyState({ icon: 'filter', title: '当前筛选下没有任务',
+            description: '已产出的任务仍可在「全部」中查看。', action: 'triage-all', actionLabel: `查看全部 ${completedTasks.length} 单` });
+        } else if (state.shiftActive) {
+          detailEl.innerHTML = renderEmptyState({ icon: 'activity', title: '批次执行中，暂无验收结果',
+            description: '任务完成或需要人工处理时会出现在这里。', action: 'monitor', actionLabel: '查看运行监控' });
+        } else {
+          detailEl.innerHTML = renderEmptyState({ icon: 'sunrise', title: '暂无验收结果',
+            description: !demoMode && !activeRepo ? '先选择本地仓库，再添加任务并点击「开始执行」。' : '任务结果会自动汇入这里，供你查看门禁结果和代码变更。',
+            action: 'queue', actionLabel: '前往任务中心' });
+        }
+        return;
+      }
+
+      if (!items.some(i => i.id === state.selectedTriageId)) {
+        state.selectedTriageId = items[0].id;
+        state.selectedDiffFileIdx = 0;
+        state.showVerifyLog = false;
+        state.showRetryBox = false;
+      }
+
+      listEl.innerHTML = items.map(t => {
+        const sm = t.reportOnly && t.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[t.status] || statusMeta.needs_human;
+        const selected = t.id === state.selectedTriageId;
+        const adds = t.diffs.reduce((s, d) => s + d.adds, 0);
+        const dels = t.diffs.reduce((s, d) => s + d.dels, 0);
+        return `
+          <button data-sel-triage="${t.id}" aria-current="${selected}" class="w-full text-left rounded-xl border p-3.5 transition-colors ${
+            selected ? 'border-accent-500/50 bg-obsidian-800/90 shadow-md shadow-accent-500/5' : 'border-slate-800 bg-obsidian-900 hover:border-slate-700'
+          }">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-mono text-[11px] text-slate-400">#${t.id}</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border ${sm.cls}">
+                <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>${sm.label}
+              </span>
+            </div>
+            <div class="text-xs font-semibold text-slate-100 mt-1.5 line-clamp-2">${escapeHtml(t.title)}</div>
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mt-2">
+              <span>${t.duration}</span>
+              <span><span class="text-emerald-400">+${adds}</span> <span class="text-rose-400">-${dels}</span></span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const task = items.find(i => i.id === state.selectedTriageId) || items[0];
+      const reason = getTaskReason(task);
+      const sm = task.reportOnly && task.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[task.status] || statusMeta.needs_human;
+      const diffFile = task.diffs[state.selectedDiffFileIdx] || task.diffs[0];
+      const isFinal = ['merged', 'approved', 'published', 'discarded'].includes(task.status);
+      const isBusy = Boolean(localActionId);
+      const canRetryCleanup = activeRepo && task.status === 'merged' && Boolean(task.worktree);
+
+      const gateBadge = (label, v) => {
+        if (v === 'pass') return `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">✓ ${label}</span>`;
+        if (v === 'fail') return `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-rose-500/15 text-rose-300 border border-rose-500/30">✕ ${label}</span>`;
+        return `<span class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-800 text-slate-400 border border-slate-700">· ${label}</span>`;
+      };
+
+      detailEl.innerHTML = `
+        <div class="p-4 border-b border-slate-800">
+          <div class="flex items-center gap-2">
+            <span class="font-mono text-xs text-slate-400">#${task.id}</span>
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border ${sm.cls}">${sm.label}</span>
+            <span class="text-[11px] font-mono text-slate-500">${task.provider} · 第 ${task.attempt} 轮</span>
+          </div>
+          <h2 class="text-base font-semibold text-slate-100 mt-1">${escapeHtml(task.title)}</h2>
+          <div class="text-xs font-mono text-slate-400 mt-1">分支: <span class="text-sky-300">${escapeHtml(task.branch || '—')}</span> · 耗时 ${task.duration}</div>
+          ${activeRepo && task.baseBranch ? `<p class="mt-1 text-xs text-slate-400">本地目标分支：<span class="font-mono text-sky-300">${escapeHtml(task.baseBranch)}</span></p>` : ''}
+          ${reason ? `<p class="mt-2 text-xs text-amber-300 whitespace-pre-wrap">${escapeHtml(reason)} <button id="copyReasonBtn" class="underline">复制原因</button></p>` : ''}
+          ${task.prUrl ? `<p class="mt-2 text-xs text-sky-300">${escapeHtml(task.prUrl)} <button id="copyPrBtn" class="underline">复制链接</button></p>` : ''}
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              ${activeRepo ? gateBadge('独立门禁', task.verify.test) : `${gateBadge('Typecheck', task.verify.typecheck)} ${gateBadge('Test', task.verify.test)} ${gateBadge('Lint', task.verify.lint)}`}
+              ${gateBadge('Diff Guard', task.verify.diffGuard)}
+            </div>
+            <button id="toggleVerifyLogBtn" class="text-[11px] text-sky-400 hover:text-sky-300 font-mono">
+              ${state.showVerifyLog ? '收起门禁日志 ▲' : '查看门禁尾部日志 ▼'}
+            </button>
+          </div>
+          ${state.showVerifyLog ? `<pre class="mt-2.5 p-2.5 rounded-lg bg-obsidian-950 border border-slate-800 text-[11px] font-mono text-amber-200 whitespace-pre-wrap">${escapeHtml(task.verifyTail || '无日志')}</pre>` : ''}
+
+          <div class="mt-3.5 rounded-lg bg-obsidian-850 border border-slate-800/90 p-3">
+            <div class="text-[11px] font-semibold text-slate-300 mb-1.5 flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-accent-400"></i>
+              AI 变更摘要
+            </div>
+            <ul class="space-y-1 text-xs text-slate-300 list-disc list-inside">
+              ${(task.aiSummary.length ? task.aiSummary : [activeRepo ? 'CLI 未返回摘要。' : '已完成目标改动并通过独立门禁检查。']).map(s => `<li class="whitespace-pre-wrap">${escapeHtml(s)}</li>`).join('')}
+            </ul>
+          </div>
+        </div>
+
+        <div class="p-4 border-b border-slate-800 bg-obsidian-950/60">
+          <div class="flex flex-wrap items-center gap-1.5 mb-2.5">
+            ${task.diffs.map((d, idx) => `
+              <button data-diff-idx="${idx}" class="px-2.5 py-1 rounded-lg text-[11px] font-mono border flex items-center gap-1.5 ${
+                idx === state.selectedDiffFileIdx
+                  ? 'bg-obsidian-800 text-slate-100 border-slate-600'
+                  : 'bg-obsidian-900 text-slate-400 border-slate-800 hover:text-slate-200'
+              }">
+                ${d.protectedHit ? '<span class="w-2 h-2 rounded-full bg-rose-500"></span>' : ''}
+                <span>${escapeHtml(d.file)}</span>
+                <span class="text-emerald-400">+${d.adds}</span>
+                <span class="text-rose-400">-${d.dels}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          ${diffFile ? `
+            ${diffFile.protectedHit ? `
+              <div class="mb-2 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 flex items-center gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+                <span>Diff Guard 警告：该文件命中受保护路径，自动提 PR 已被阻断，请人工确认安全性。</span>
+              </div>
+            ` : ''}
+            <div class="triage-diff rounded-lg border border-slate-800 bg-obsidian-950 font-mono text-[11px] overflow-x-auto">
+              ${diffFile.lines.map(l => {
+                const cls = l.t === 'add' ? 'diff-add text-emerald-200' : l.t === 'del' ? 'diff-del text-rose-200' : l.t === 'hunk' ? 'diff-hunk' : 'text-slate-400';
+                return `<div class="px-3 py-0.5 whitespace-pre ${cls}">${escapeHtml(l.s)}</div>`;
+              }).join('')}
+            </div>
+          ` : `<div class="text-xs text-slate-500 py-4 text-center">暂无代码变更预览</div>`}
+        </div>
+
+        ${state.showRetryBox && !isFinal ? `
+          <div class="p-4 border-b border-slate-800 bg-obsidian-850 space-y-2">
+            <label class="text-xs font-medium text-sky-300 block">补充验收意见${activeRepo ? '（可用时复用原会话和 Worktree）' : '（演示重跑）'}</label>
+            <textarea id="retryFeedbackInput" rows="2" placeholder="例如：请把迁移文件拆出，改用已有的 idempotency_keys 表..." class="w-full bg-obsidian-950 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-100 focus:outline-none focus:border-sky-500"></textarea>
+            <div class="flex justify-end gap-2">
+              <button id="cancelRetryBtn" class="px-3 py-1.5 rounded-lg text-xs bg-obsidian-800 text-slate-300">取消</button>
+              <button id="submitRetryBtn" class="primary-button">发送并重新入队</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="px-4 py-3 bg-obsidian-900 flex flex-wrap items-center justify-between gap-2">
+          <button id="discardTaskBtn" ${isFinal || isBusy ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-medium bg-obsidian-850 hover:bg-rose-500/15 text-slate-400 hover:text-rose-300 border border-slate-800 disabled:opacity-40 flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            丢弃并清 Worktree
+          </button>
+          <div class="flex items-center gap-2">
+            <button id="retryTaskBtn" ${isFinal ? 'disabled' : ''} class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/35 disabled:opacity-40 flex items-center gap-1.5">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              打回重跑 (R)
+            </button>
+            <button id="approveTaskBtn" ${isBusy || (activeRepo ? task.status !== 'ready_for_review' && !canRetryCleanup : isFinal) ? 'disabled' : ''} class="primary-button">
+              <i data-lucide="git-pull-request" class="w-3.5 h-3.5"></i>
+              ${activeRepo ? (canRetryCleanup ? '重试清理 Worktree (A)' : isFinal ? sm.label : task.reportOnly ? '验收报告 (A)' : '验收并合并 (A)') : (isFinal ? (task.status === 'merged' ? '演示：已提 PR' : '已丢弃') : '演示提 PR (A)')}
+            </button>
+          </div>
+        </div>
+      `;
+      if (activeRepo) {
+        aiTeam.renderTaskEvidence(task, detailEl);
+        renderTaskScope(task);
+        renderDiffReview(task);
+        renderGateEvidence(task, detailEl);
+        if (!backgroundActive && task.shiftStartedAt) renderVisualCheck(task, detailEl);
+        if (task.reviewResults?.length) {
+          const review = document.createElement('pre');
+          review.className = 'p-3 text-xs whitespace-pre-wrap break-words';
+          const reviewResults = task.reviewResults.map(result => {
+            const details = { ...result };
+            delete details.costUsd;
+            return details;
+          });
+          review.textContent = `交叉审查\n${JSON.stringify(reviewResults, null, 2)}`;
+          detailEl.append(review);
+        }
+      }
+    }
+
+    function renderAll() {
+      document.querySelectorAll('.workspace-view').forEach(view => view.classList.toggle('hidden', view.id !== `view-${state.activeTab}`));
+      renderSections(renderHeader, renderQueue, renderMonitor, renderTriage);
+      if (state.activeTab === 'queue') renderSections(renderTaskExecution);
+      if (state.activeTab === 'requirements') renderSections(renderRequirements);
+      if (state.activeTab === 'conversations') renderSections(renderConversations);
+      if (state.activeTab === 'ai-settings') aiSettings.render();
+      if (state.activeTab === 'team') aiTeam.render();
+      if (['home', 'project'].includes(state.activeTab)) renderSections(renderWorkbenchOverview);
+    }
+
+    // ==================== ACTIONS & EVENTS ====================
+    async function removeQueueTasks(taskIds, confirmation) {
+      if (isQueueCleanupLocked()) return;
+      const identifiers = new Set(taskIds);
+      const removedTasks = state.tasks.filter(task => identifiers.has(task.id));
+      if (!removedTasks.length) return;
+      const retainedTasks = state.tasks.filter(task => !identifiers.has(task.id));
+      if (activeRepo) {
+        for (const task of removedTasks) {
+          const reason = localShift.getTaskRemovalReason(task, retainedTasks);
+          if (reason) return showToast(reason, 'amber');
+        }
+      }
+      if (confirmation && !window.confirm(confirmation)) return;
+
+      const queue = state;
+      const previousTasks = queue.tasks;
+      const previousSelection = {
+        selectedTriageId: queue.selectedTriageId, selectedMonitorRunId: queue.selectedMonitorRunId,
+        selectedDiffFileIdx: queue.selectedDiffFileIdx, showVerifyLog: queue.showVerifyLog,
+        showRetryBox: queue.showRetryBox, pendingDiscardId: queue.pendingDiscardId,
+      };
+      localActionId = 'remove-queue-tasks';
+      queue.tasks = retainedTasks;
+      if (identifiers.has(queue.selectedTriageId)) {
+        Object.assign(queue, { selectedTriageId: '', selectedDiffFileIdx: 0, showVerifyLog: false, showRetryBox: false });
+      }
+      if (identifiers.has(queue.selectedMonitorRunId)) queue.selectedMonitorRunId = '';
+      if (identifiers.has(queue.pendingDiscardId)) queue.pendingDiscardId = null;
+      let removalSaved = false;
+      try {
+        renderAll();
+        const result = await persistState();
+        removalSaved = !activeRepo || result === true;
+        if (removalSaved) showToast(removedTasks.length === 1 ? `已移除 #${removedTasks[0].id}` : `已清理 ${removedTasks.length} 条历史任务`, 'amber');
+      } finally {
+        if (!removalSaved) {
+          queue.tasks = previousTasks;
+          Object.assign(queue, previousSelection);
+        }
+        localActionId = null;
+        renderAll();
+      }
+    }
+
+    async function runReviewAction(task, action) {
+      if (localActionId || backgroundActive || startingShift) return;
+      localActionId = task.id;
+      renderAll();
+      try {
+        const priorStatus = task.status;
+        await action();
+        if (task.status !== priorStatus && task.shiftStartedAt && ['approved', 'merged', 'discarded', 'published'].includes(task.status)) {
+          task.conclusion ||= statusMeta[task.status].label;
+          if (!await persistState()) return;
+          try {
+            const updated = await desktop.recordConclusion(activeRepo.repoPath, task.id, task.conclusion);
+            if (state.lastShiftReport?.shiftStartedAt === updated.shiftStartedAt) state.lastShiftReport = updated;
+          } catch (error) { showToast(`验收结论未归档：${redactSecrets(error.message)}`, 'amber'); }
+        }
+        await persistState();
+      } catch (error) {
+        showToast(error.message, 'rose');
+      } finally {
+        localActionId = null;
+        renderAll();
+      }
+    }
+
+    function approveSelected() {
+      const items = getTriageTasks();
+      const task = items.find(item => item.id === state.selectedTriageId);
+      if (!task) return;
+      const filter = state.triageFilter;
+      function advanceReview() {
+        if (!document.getElementById('continueReview').checked || state.selectedTriageId !== task.id || state.triageFilter !== filter) return;
+        const next = reviewTools.nextPending(items, task.id);
+        if (!next) return;
+        state.selectedTriageId = next.id;
+        state.selectedDiffFileIdx = 0;
+        state.showVerifyLog = false;
+        state.showRetryBox = false;
+      }
+      if (activeRepo) {
+        if (task.reportOnly && task.status === 'ready_for_review') {
+          runReviewAction(task, async () => {
+            const result = await desktop.acceptRoleReport(activeRepo.repoPath, task.id);
+            if (result.canceled) return;
+            task.status = 'approved';
+            task.worktree = null;
+            task.conclusion = '报告已人工验收，未合并代码。';
+            advanceReview();
+            showToast('报告已验收，未创建或合并代码提交。', 'emerald');
+          });
+          return;
+        }
+        if (!task.worktree || !['ready_for_review', 'merged'].includes(task.status)) return;
+        runReviewAction(task, async () => {
+          const cleanupOnly = task.status === 'merged';
+          const result = await desktop.reviewTask(task.id, activeRepo.repoPath, task.worktree, task.commitSha, state.protectedPaths, task.baseBranch, cleanupOnly);
+          if (result.canceled) return;
+          task.status = 'merged';
+          task.reason = result.warning || '';
+          if (result.worktreeRemoved) task.worktree = null;
+          if (!cleanupOnly && !result.warning) advanceReview();
+          showToast(result.warning || `#${task.id} 已合并到本地 ${task.baseBranch}，并移除 Worktree`, result.warning ? 'amber' : 'emerald');
+        });
+        return;
+      }
+      if (['merged', 'discarded'].includes(task.status)) return;
+      task.status = 'merged';
+      showToast(`演示：#${task.id} 已模拟创建 PR`, 'emerald');
+      advanceReview();
+      persistState();
+      renderAll();
+    }
+
+    document.addEventListener('keydown', (event) => {
+      if (state.activeTab !== 'triage' || localActionId || event.defaultPrevented || event.isComposing) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector('.app-modal:not(.hidden)')) return;
+      if (document.activeElement.matches('input, textarea, select, [contenteditable]')) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'j' || key === 'k') {
+        const taskButtons = [...document.querySelectorAll('[data-sel-triage]')];
+        if (taskButtons.length < 2) return;
+        const currentIndex = taskButtons.findIndex(button => button.dataset.selTriage === state.selectedTriageId);
+        const offset = key === 'j' ? 1 : -1;
+        const nextButton = taskButtons[(currentIndex + offset + taskButtons.length) % taskButtons.length];
+        const nextTaskId = nextButton.dataset.selTriage;
+        const listHadFocus = taskButtons.includes(document.activeElement);
+        nextButton.click();
+        if (listHadFocus) document.querySelector(`[data-sel-triage="${CSS.escape(nextTaskId)}"]`)?.focus();
+      } else if (!event.repeat && key === 'a') {
+        document.getElementById('approveTaskBtn')?.click();
+      } else if (!event.repeat && key === 'r') {
+        document.getElementById('retryTaskBtn')?.click();
+      }
+    });
+
+    document.getElementById('queueListContainer').addEventListener('click', event => {
+      const button = event.target.closest('[data-prompt-index]');
+      if (!button) return;
+      const task = state.tasks[Number(button.dataset.promptIndex)];
+      if (!task) return;
+      if (expandedPrompts.has(task)) expandedPrompts.delete(task);
+      else expandedPrompts.add(task);
+      button.setAttribute('aria-expanded', String(expandedPrompts.has(task)));
+    });
+
+    document.addEventListener('click', async (e) => {
+      const emptyAction = e.target.closest('[data-empty-action]')?.dataset.emptyAction;
+      if (emptyAction) {
+        const target = emptyAction === 'triage-all'
+          ? document.querySelector('[data-tfilter="all"]')
+          : document.querySelector(`[data-tab="${CSS.escape(emptyAction)}"]`);
+        target?.click();
+        target?.focus();
+        return;
+      }
+
+      const tabBtn = e.target.closest('.nav-tab');
+      if (tabBtn) {
+        const isChangingView = state.activeTab !== tabBtn.dataset.tab;
+        state.activeTab = tabBtn.dataset.tab;
+        renderAll();
+        if (isChangingView) window.scrollTo(0, 0);
+        return;
+      }
+
+      const tutorialAction = e.target.closest('[data-tutorial-action]')?.dataset.tutorialAction;
+      if (tutorialAction) {
+        if (tutorialAction === 'pick-repo') {
+          document.getElementById('toggleShiftBtn').click();
+        } else {
+          switchTab(tutorialAction);
+        }
+        return;
+      }
+
+      if (e.target.closest('#toggleShiftBtn')) {
+        if (!modeReady || switchingRepo || stoppingLocal) return;
+        if (!demoMode && !activeRepo) {
+          await selectLocalRepository();
+          return;
+        }
+        if (activeRepo) {
+          if (state.shiftActive) {
+            if (backgroundActive) await desktop.stopAll();
+            return;
+          }
+          if (inFlight.size || startingShift || lastSaveFailed || loadFailed || localActionId) return;
+          let execution;
+          try { execution = readTaskExecution(); }
+          catch (error) { return showToast(error.message, 'amber'); }
+          const queuedTasks = state.tasks.filter(task => execution.selectedTaskIds.includes(task.id));
+          if (!queuedTasks.length) return showToast('没有待执行任务，请先入队。', 'amber');
+          if (!state.gates?.length && queuedTasks.some(task => !(task.verifyCmd || state.verifyCmd).trim())) return showToast('请先填写可信的独立门禁命令。', 'amber');
+          if (!await checkShiftStart(queuedTasks)) return;
+          localDeadline = localShift.getDeadline(state.stopTime, new Date(execution.schedule?.startAt ?? Date.now()));
+          const previousBatch = { activeTab: state.activeTab, shiftStartedAt: state.shiftStartedAt };
+          resetShiftControls();
+          state.shiftActive = true;
+          state.activeTab = execution.schedule ? 'queue' : 'monitor';
+          await startBackgroundShift(execution, previousBatch);
+          return;
+        }
+        state.shiftActive = !state.shiftActive;
+        if (state.shiftActive) {
+          state.activeTab = 'monitor';
+          startEngine();
+          showToast('演示批次已开始执行，不会运行本地 CLI。', 'emerald');
+        } else {
+          stopEngine();
+          showToast('执行已暂停：不再派发新任务', 'amber');
+        }
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest('#exportJsonBtn')) {
+        if (!demoMode && !activeRepo) return;
+        const payload = {
+          project: activeRepo ? activeRepo.repoPath : demoProject,
+          max_concurrency: state.maxConcurrency,
+          stop_after: document.getElementById('cfgStopTime').value,
+          keep_awake: state.awakeEnabled,
+          default_verify_cmd: document.getElementById('cfgVerifyCmd').value,
+          protected_paths: state.protectedPaths,
+          tasks: state.tasks.map(t => ({
+            id: t.id, title: t.title, prompt: t.prompt, provider: t.provider,
+            model: t.model, depends_on: t.dependsOn, max_auto_fix_retries: t.retries
+          }))
+        };
+        document.getElementById('exportJsonPreview').textContent = JSON.stringify(redactReport(payload), null, 2);
+        document.getElementById('exportModal').classList.remove('hidden');
+        return;
+      }
+      if (e.target.closest('#closeExportModal')) {
+        document.getElementById('exportModal').classList.add('hidden');
+        return;
+      }
+      if (e.target.closest('#copyExportBtn')) {
+        const txt = document.getElementById('exportJsonPreview').textContent;
+        try {
+          if (desktop) await desktop.copyText(txt);
+          else await navigator.clipboard.writeText(txt);
+          showToast('已复制批次配置 JSON 到剪贴板', 'emerald');
+        } catch (error) {
+          showToast(`复制失败：${error.message}`, 'rose');
+        }
+        return;
+      }
+
+      const concBtn = e.target.closest('.conc-btn');
+      if (concBtn) {
+        state.maxConcurrency = Number(concBtn.dataset.conc);
+        persistState();
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest('#toggleAwakeBtn')) {
+        state.awakeEnabled = !state.awakeEnabled;
+        if (activeRepo) syncKeepAwake();
+        persistState();
+        renderAll();
+        return;
+      }
+
+      const rmPath = e.target.closest('[data-rm-path]');
+      if (rmPath) {
+        state.protectedPaths.splice(Number(rmPath.dataset.rmPath), 1);
+        persistState();
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest('#addProtectedPathBtn')) {
+        if (activeRepo) {
+          const pathInput = document.getElementById('protectedPathInput');
+          pathInput.hidden = false;
+          pathInput.focus();
+          return;
+        }
+        const presets = ['config/prod.*', 'Dockerfile*', 'prisma/schema.prisma'];
+        const next = presets.find(p => !state.protectedPaths.includes(p)) || `secrets-${state.protectedPaths.length}.json`;
+        state.protectedPaths.push(next);
+        persistState();
+        showToast(`已添加受保护路径：${next}`, 'sky');
+        renderAll();
+        return;
+      }
+
+      const upBtn = e.target.closest('[data-move-up]');
+      if (upBtn) {
+        const i = Number(upBtn.dataset.moveUp);
+        if (i > 0) {
+          [state.tasks[i - 1], state.tasks[i]] = [state.tasks[i], state.tasks[i - 1]];
+          persistState();
+          renderAll();
+        }
+        return;
+      }
+      const downBtn = e.target.closest('[data-move-down]');
+      if (downBtn) {
+        const i = Number(downBtn.dataset.moveDown);
+        if (i < state.tasks.length - 1) {
+          [state.tasks[i + 1], state.tasks[i]] = [state.tasks[i], state.tasks[i + 1]];
+          persistState();
+          renderAll();
+        }
+        return;
+      }
+
+      if (e.target.closest('#clearHistoryTasksBtn')) {
+        if (!activeRepo || isQueueCleanupLocked()) return;
+        const tasks = localShift.getHistoryCleanupTasks(state.tasks);
+        if (!tasks.length) return;
+        const retainedCount = state.tasks.filter(localShift.isHistoryTask).length - tasks.length;
+        const retainedNotice = retainedCount ? `\n另有 ${retainedCount} 条历史任务仍有 Worktree 或被其他任务引用，将予以保留。` : '';
+        await removeQueueTasks(tasks.map(task => task.id), `确认清理当前项目的 ${tasks.length} 条历史任务？${retainedNotice}\n\n仅移除任务记录及其列表内日志，不删除代码、Git 分支或历史报告。`);
+        return;
+      }
+
+      const delTask = e.target.closest('[data-del-task]');
+      if (delTask) {
+        const task = state.tasks.find(candidate => candidate.id === delTask.dataset.delTask);
+        if (!task) return;
+        const confirmation = activeRepo && localShift.isHistoryTask(task)
+          ? `确认清理历史任务 #${task.id}「${task.title}」？\n\n仅移除任务记录及其列表内日志，不删除代码、Git 分支或历史报告。`
+          : '';
+        await removeQueueTasks([task.id], confirmation);
+        return;
+      }
+
+      const selRun = e.target.closest('[data-sel-run]');
+      if (selRun) {
+        state.selectedMonitorRunId = selRun.dataset.selRun;
+        renderAll();
+        return;
+      }
+
+      const lf = e.target.closest('.log-filter-btn');
+      if (lf) {
+        state.logFilter = lf.dataset.logfilter;
+        renderMonitor();
+        return;
+      }
+
+      if (e.target.closest('#killRunBtn')) {
+        const run = state.tasks.find(t => t.id === state.selectedMonitorRunId);
+        if (run && ['running', 'verifying', 'cooling_down'].includes(run.status)) {
+          if (activeRepo) {
+            if (backgroundActive) {
+              await desktop.stopTask(run.id);
+              return;
+            }
+            if (run.status === 'cooling_down') {
+              run.status = 'needs_human';
+              run.reason = '用户取消了限流重试。';
+              persistState();
+              renderAll();
+            } else {
+              try {
+                const pendingRun = inFlight.get(run.id);
+                if (pendingRun?.pending) { pendingRun.canceled = true; return; }
+                const result = await desktop.stopTask(run.id);
+                if (result.ok) showToast(`已请求停止 #${run.id}，等待进程退出`, 'amber');
+              } catch (error) {
+                showToast(error.message, 'rose');
+              }
+            }
+            return;
+          }
+          run.status = 'needs_human';
+          run.logs.push({ type: 'verify', ts: nowClock(), msg: '[Manual] 已发送 SIGTERM 至进程组，强制中止并保留 Worktree 现场。' });
+          persistState();
+          showToast(`已强杀 #${run.id} 进程树`, 'rose');
+          renderAll();
+        }
+        return;
+      }
+
+      if (e.target.closest('#simRateLimitBtn')) {
+        if (!demoMode) return;
+        state.rateLimited = !state.rateLimited;
+        state.tasks.forEach(t => {
+          if (state.rateLimited && t.status === 'running') {
+            t.status = 'cooling_down';
+            t.logs.push({ type: 'verify', ts: nowClock(), msg: '[Guard] 捕获 HTTP 429 订阅限流 -> 进入 cooling_down 退避休眠' });
+          } else if (!state.rateLimited && t.status === 'cooling_down') {
+            t.status = 'running';
+            t.logs.push({ type: 'verify', ts: nowClock(), msg: '[Guard] 限流窗口恢复 -> 自动续跑会话' });
+          }
+        });
+        showToast(state.rateLimited ? '已注入 429 限流退避（任务安全休眠）' : '已解除限流并自动续跑', 'amber');
+        renderAll();
+        return;
+      }
+
+      const tf = e.target.closest('.triage-filter');
+      if (tf) {
+        state.triageFilter = tf.dataset.tfilter;
+        renderSections(renderTriage);
+        return;
+      }
+
+      const stc = e.target.closest('[data-sel-triage]');
+      if (stc) {
+        const selectedTaskId = stc.dataset.selTriage;
+        const taskHadFocus = document.activeElement === stc;
+        state.selectedTriageId = selectedTaskId;
+        state.selectedDiffFileIdx = 0;
+        state.showVerifyLog = false;
+        state.showRetryBox = false;
+        renderTriage();
+        if (window.lucide) lucide.createIcons();
+        if (taskHadFocus) document.querySelector(`[data-sel-triage="${CSS.escape(selectedTaskId)}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+
+      const df = e.target.closest('[data-diff-idx]');
+      if (df) {
+        state.selectedDiffFileIdx = Number(df.dataset.diffIdx);
+        renderTriage();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (e.target.closest('#toggleVerifyLogBtn')) {
+        state.showVerifyLog = !state.showVerifyLog;
+        renderTriage();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (e.target.closest('#copyReasonBtn')) {
+        const reason = getTaskReason(state.tasks.find(task => task.id === state.selectedTriageId));
+        if (!reason) return;
+        try {
+          if (desktop) await desktop.copyText(reason);
+          else await navigator.clipboard.writeText(reason);
+          showToast('已复制原因', 'emerald');
+        } catch (error) { showToast(`复制失败：${error.message}`, 'rose'); }
+        return;
+      }
+
+      if (e.target.closest('#approveTaskBtn')) {
+        approveSelected();
+        return;
+      }
+
+      if (e.target.closest('#openWorktreeBtn, #publishTaskBtn, #copyPrBtn')) {
+        const task = state.tasks.find(candidate => candidate.id === state.selectedTriageId);
+        if (!task || !activeRepo) return;
+        if (e.target.closest('#copyPrBtn') && task.prUrl) {
+          try { await desktop.copyText(task.prUrl); showToast('已复制 PR 链接'); }
+          catch (error) { showToast(error.message, 'rose'); }
+        } else if (e.target.closest('#openWorktreeBtn')) {
+          try {
+            const errorMessage = await desktop.openWorktree(activeRepo.repoPath, task.worktree);
+            if (errorMessage) showToast(errorMessage, 'rose');
+          } catch (error) { showToast(error.message, 'rose'); }
+        } else if (task.status === 'approved') {
+          runReviewAction(task, async () => {
+            const result = await desktop.publishTask(task.id, activeRepo.repoPath, task.worktree, task.commitSha,
+              state.protectedPaths, task.baseBranch, task.title);
+            if (result.canceled) return;
+            task.prUrl = result.prUrl;
+            task.status = 'published';
+            showToast(`#${task.id} 已创建 GitHub PR，未自动合并`, 'emerald');
+          });
+        }
+        return;
+      }
+
+      if (e.target.closest('#retryTaskBtn')) {
+        state.showRetryBox = !state.showRetryBox;
+        renderTriage();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+      if (e.target.closest('#cancelRetryBtn')) {
+        state.showRetryBox = false;
+        renderTriage();
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+      if (e.target.closest('#submitRetryBtn')) {
+        const note = document.getElementById('retryFeedbackInput').value.trim();
+        const task = state.tasks.find(t => t.id === state.selectedTriageId);
+        if (task) {
+          if (activeRepo) {
+            if (!['ready_for_review', 'needs_human', 'budget_halted'].includes(task.status) || localActionId) return;
+            if (state.tasks.some(candidate => localShift.dependencyIds(candidate).includes(task.id) && (candidate.worktree || inFlight.has(candidate.id)) && candidate.status !== 'discarded')) {
+              return showToast('下游任务已使用该提交，请先处理下游任务再重跑。', 'amber');
+            }
+            task.status = 'queued';
+            task.verifyOnly = false;
+            task.feedback = note;
+            task.rateRetries = 0;
+            task.cooldownUntil = 0;
+            task.commitSha = '';
+            task.reason = '';
+            addLocalLog(task, 'text', `验收打回：${note || '重新运行'}`);
+            state.showRetryBox = false;
+            persistState();
+            renderAll();
+            showToast(`#${task.id} 已重新入队`, 'sky');
+            return;
+          }
+          task.status = 'queued';
+          task.simOutcome = 'pass';
+          task.diffs.forEach(d => { d.protectedHit = false; });
+          task.logs.push({ type: 'text', ts: nowClock(), msg: `[验收打回] 复用会话 ${task.sessionId}，附言：${note || '请按意见继续修复'}` });
+          state.showRetryBox = false;
+          persistState();
+          showToast(`#${task.id} 已重新入队，点击「开始执行」可继续执行`, 'sky');
+          renderAll();
+        }
+        return;
+      }
+
+      if (e.target.closest('#discardTaskBtn')) {
+        state.pendingDiscardId = state.selectedTriageId;
+        document.getElementById('discardModal').classList.remove('hidden');
+        return;
+      }
+      if (e.target.closest('#cancelDiscardBtn')) {
+        document.getElementById('discardModal').classList.add('hidden');
+        state.pendingDiscardId = null;
+        return;
+      }
+      if (e.target.closest('#confirmDiscardBtn')) {
+        const task = state.tasks.find(t => t.id === state.pendingDiscardId);
+        document.getElementById('discardModal').classList.add('hidden');
+        state.pendingDiscardId = null;
+        if (task) {
+          if (activeRepo) {
+            if (state.tasks.some(candidate => localShift.dependencyIds(candidate).includes(task.id) && (candidate.worktree || inFlight.has(candidate.id)) && candidate.status !== 'discarded')) {
+              return showToast('下游任务已使用该提交，请先处理下游任务。', 'amber');
+            }
+            runReviewAction(task, async () => {
+              const result = task.worktree ? await desktop.discardTask(task.id, activeRepo.repoPath, task.worktree) : { ok: true };
+              task.status = 'discarded';
+              task.reason = result.warning || '';
+              task.worktree = null;
+              task.diffs = [];
+              showToast(result.warning || `#${task.id} 已丢弃`, 'amber');
+            });
+            return;
+          }
+          task.status = 'discarded';
+          showToast(`演示：#${task.id} 已模拟清理`, 'amber');
+        }
+        persistState();
+        renderAll();
+        return;
+      }
+
+      if (e.target.closest('#openNewTaskModalBtn')) {
+        if (!demoMode && !activeRepo) return;
+        if (activeRepo) {
+          document.getElementById('newTaskProvider').value = getAiDefaults().provider;
+          document.getElementById('newTaskModel').value = '';
+        }
+        document.getElementById('taskModelField').hidden = !activeRepo;
+        document.getElementById('newTaskModel').disabled = !activeRepo;
+        const depSel = document.getElementById('newTaskDependsSelect');
+        depSel.multiple = Boolean(activeRepo);
+        depSel.previousElementSibling.textContent = activeRepo ? '前置依赖（按 ⌘ 多选，仅自动使用包含全部前置的提交）' : '前置分支依赖（可选）';
+        depSel.innerHTML = '<option value="">无依赖（从所选分支创建 Worktree）</option>' +
+          state.tasks.filter(task => task.status !== 'discarded').map(t => `<option value="${t.id}">依赖 #${t.id} · ${escapeHtml(t.title.slice(0, 22))}</option>`).join('');
+        document.getElementById('batchTextarea').placeholder = '- [ ] 一行一个任务';
+        document.getElementById('newTaskModal').classList.remove('hidden');
+        return;
+      }
+      if (e.target.closest('#closeNewTaskModal') || e.target.closest('#cancelNewTaskBtn')) {
+        document.getElementById('newTaskModal').classList.add('hidden');
+        return;
+      }
+      if (e.target.closest('#openBatchModalBtn')) {
+        if (!demoMode && !activeRepo) return;
+        if (activeRepo) document.getElementById('batchTextarea').value = '';
+        document.getElementById('batchModal').classList.remove('hidden');
+        return;
+      }
+      if (e.target.closest('#closeBatchModal') || e.target.closest('#cancelBatchBtn')) {
+        document.getElementById('batchModal').classList.add('hidden');
+        return;
+      }
+      if (e.target.closest('#confirmBatchBtn')) {
+        if (!demoMode && !activeRepo) return;
+        const lines = document.getElementById('batchTextarea').value
+          .split('\n')
+          .filter(line => !activeRepo || !/^\s*[-*]\s*\[[xX]\]/.test(line))
+          .map(s => s.replace(/^\s*[-*]\s*(\[[ xX]\]\s*)?/, '').trim())
+          .filter(Boolean);
+        if (!lines.length) return showToast('没有可加入队列的待办。', 'amber');
+        lines.forEach(title => {
+          const id = allocateTaskId();
+          if (activeRepo) {
+            state.tasks.push(createLocalTask({ id, title, prompt: title, dependsOn: '', retries: 2 }));
+            return;
+          }
+          state.tasks.push({
+            id, title, prompt: title, provider: 'claude', model: 'claude-sonnet-4',
+            dependsOn: '', retries: 2, attempt: 0, simStep: 0, simOutcome: 'pass',
+            duration: '—', branch: `ns/${id.toLowerCase()}-batch`, sessionId: `sess_${id}`, status: 'queued',
+            verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+            verifyTail: '✓ pnpm typecheck && pnpm test passed',
+            aiSummary: ['已完成该批量添加的任务并补充基础测试验证。'],
+            diffs: [{ file: `src/features/${id.toLowerCase()}.ts`, adds: 18, dels: 3, protectedHit: false, lines: [{ t: 'hunk', s: '@@ -1,4 +1,12 @@' }, { t: 'add', s: `+ // Implemented: ${title}` }] }],
+            logs: [{ type: 'text', ts: '待命', msg: '任务已批量入队，等待调度。' }]
+          });
+        });
+        document.getElementById('batchModal').classList.add('hidden');
+        persistState();
+        showToast(`已解析并批量加入 ${lines.length} 条任务`, 'sky');
+        renderAll();
+        return;
+      }
+    });
+
+    document.getElementById('protectedPathInput').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== 'Escape') return;
+      const input = event.target;
+      const pattern = input.value.trim();
+      if (event.key === 'Enter' && pattern && !state.protectedPaths.includes(pattern)) {
+        state.protectedPaths.push(pattern);
+        persistState();
+        renderAll();
+      }
+      input.value = '';
+      input.hidden = true;
+    });
+
+    document.getElementById('cfgVerifyCmd').addEventListener('input', (event) => {
+      state.verifyCmd = event.target.value;
+      scheduleSettingsSave();
+    });
+
+    document.getElementById('cfgStopTime').addEventListener('change', (event) => {
+      state.stopTime = event.target.value;
+      if (activeRepo && state.shiftActive) localDeadline = localShift.getDeadline(state.stopTime);
+      persistState();
+    });
+
+    async function selectLocalRepository() {
+      switchingRepo = true;
+      renderSections(renderHeader);
+      try {
+        const result = await desktop.pickRepo();
+        if (result.canceled) return;
+        if (!result.valid) throw new Error(result.error);
+        const { name, branch, repoPath } = result;
+        activeRepo = { name, branch, repoPath };
+        demoMode = false;
+        const queue = repositories[repoPath]?.queue || createLocalState();
+        repositories[repoPath] = { ...repositories[repoPath], repo: activeRepo, queue, lastVisitedAt: Date.now() };
+        state = queue;
+        state.activeTab = 'queue';
+        await persistState();
+      } catch (error) {
+        showToast(error.message, 'rose');
+      } finally {
+        switchingRepo = false;
+        document.getElementById('protectedPathInput').hidden = true;
+        updateModeControls();
+        renderAll();
+      }
+    }
+
+    document.getElementById('projectSelect').addEventListener('change', async (event) => {
+      const selectedProject = event.target.value;
+      event.target.value = activeRepo ? 'local' : demoMode ? demoProject : 'local-setup';
+      if (!modeReady || startingShift || switchingRepo || state.shiftActive || inFlight.size || localActionId || lastSaveFailed) {
+        return showToast('请等当前批次或验收操作结束后再切换仓库。', 'amber');
+      }
+      if (selectedProject === 'pick-local' && desktop) {
+        await selectLocalRepository();
+        return;
+      }
+      if (!['saas-billing-web', 'mini-game-engine', 'api-gateway-go'].includes(selectedProject)) return;
+      demoMode = true;
+      activeRepo = null;
+      demoProject = selectedProject;
+      demoState ||= loadInitialState();
+      state = demoState;
+      document.getElementById('protectedPathInput').hidden = true;
+      updateModeControls();
+      renderAll();
+    });
+
+    function allocateTaskId() {
+      return `T-${String(state.nextIdNum++).padStart(2, '0')}`;
+    }
+
+    function createLocalTask(config) {
+      const explicitModel = Boolean(config.model?.trim());
+      config = aiTeam.resolveSelection(config);
+      const task = { provider: getAiDefaults().provider, model: '', ...config, ...(config.roleId ? { modelExplicit: explicitModel } : {}),
+        attempt: 0, duration: '—', branch: '', sessionId: '', status: 'queued',
+        verify: { test: 'pending', diffGuard: 'pending' }, verifyTail: '', aiSummary: [], diffs: [], logs: [] };
+      return aiTeam.applyTask(applyTaskScope(applyTaskSettings(task)), { ...config,
+        ...(config.roleId ? { modelExplicit: explicitModel } : {}) });
+    }
+
+    document.getElementById('taskTemplate').addEventListener('change', event => {
+      const select = event.target;
+      const template = reviewTools.templates[select.value];
+      if (!template) return;
+      const prompt = document.getElementById('newTaskPrompt');
+      const title = document.getElementById('newTaskTitle');
+      if (!prompt.value.trim() || window.confirm('用模板替换现有执行指令？')) {
+        if (!title.value.trim()) title.value = select.selectedOptions[0].textContent;
+        prompt.value = `${template}\n目标范围：`;
+        prompt.focus();
+      }
+      select.value = '';
+    });
+
+    document.getElementById('newTaskProvider').addEventListener('change', () => {
+      document.getElementById('newTaskModel').value = '';
+    });
+
+    document.getElementById('newTaskForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!demoMode && !activeRepo) return;
+      const fd = new FormData(e.target);
+      const provider = String(fd.get('provider'));
+      const title = String(fd.get('title')).trim();
+      const prompt = String(fd.get('prompt')).trim();
+      if (!title || !prompt) return showToast('任务标题和执行指令不能为空。', 'amber');
+      const id = allocateTaskId();
+      if (activeRepo) {
+        const model = String(fd.get('model') || '').trim();
+        const prerequisites = fd.getAll('dependsOn').filter(Boolean);
+        state.tasks.push(createLocalTask({ id, title, prompt, provider, model,
+          dependsOn: prerequisites.length > 1 ? prerequisites : prerequisites[0] || '', retries: Number(fd.get('retries')) }));
+        e.target.reset();
+        document.getElementById('newTaskModal').classList.add('hidden');
+        persistState();
+        renderAll();
+        showToast(`任务 #${id} 已加入任务队列`);
+        return;
+      }
+      state.tasks.push({
+        id, title, prompt: String(fd.get('prompt')).trim(), provider, model: provider === 'codex' ? 'o3-codex' : 'claude-sonnet-4',
+        dependsOn: String(fd.get('dependsOn') || ''),
+        retries: Number(fd.get('retries')),
+        attempt: 0, simStep: 0, simOutcome: 'pass', duration: '—',
+        branch: `ns/${id.toLowerCase()}-task`, sessionId: `sess_${id}`, status: 'queued',
+        verify: { typecheck: 'pending', test: 'pending', lint: 'pending', diffGuard: 'pending' },
+        verifyTail: '✓ pnpm typecheck && pnpm test passed',
+        aiSummary: [`完成任务「${title}」并通过本地门禁检查。`],
+        diffs: [{ file: `src/tasks/${id.toLowerCase()}.ts`, adds: 24, dels: 4, protectedHit: false, lines: [{ t: 'hunk', s: '@@ -1,4 +1,12 @@' }, { t: 'add', s: `+ // Implemented: ${title}` }] }],
+        logs: [{ type: 'text', ts: '待命', msg: '新任务已入队，等待调度。' }]
+      });
+      e.target.reset();
+      document.getElementById('newTaskModal').classList.add('hidden');
+      persistState();
+      showToast(`任务 #${id} 已加入任务队列`, 'emerald');
+      renderAll();
+    });
+
+    async function startProjectBatch(paths, limit) {
+      if (!activeRepo || !await persistState()) throw new Error('请先打开本地仓库并保存队列');
+      startingShift = true;
+      try { return await desktop.startProjectBatch(paths, limit); }
+      finally { startingShift = false; }
+    }
+
+    bindLocalTools();
+    bindProjectSettings();
+    aiTeam.bindTaskFields();
+    document.getElementById('editExecutionSettings').onclick = () => switchTab('settings');
+    document.getElementById('returnToQueue').onclick = () => switchTab('queue');
+    bindTaskScope();
+    bindOperations();
+    updateModeControls();
+    renderAll();
+    if (desktop) {
+      desktop.onEngineEvent(handleDesktopEvent);
+      initializeDesktop();
+    } else aiSettings.initialize();
+  </script>
+  <script src="workbench.js"></script>
+  <script src="task-execution.js"></script>
+  <script src="requirements.js"></script>
+  <script src="conversations.js"></script>
+  <script src="generated/app.js"></script>
+</body>
+</html>

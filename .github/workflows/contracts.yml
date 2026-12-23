@@ -1,0 +1,39 @@
+name: Wave 0 contracts
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: agenthub_test
+          POSTGRES_USER: agenthub
+          POSTGRES_PASSWORD: agenthub_test_only
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U agenthub -d agenthub_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: npx --yes pnpm@10.34.10 install --frozen-lockfile --ignore-scripts
+      - run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+      - run: make sqlc && git diff --exit-code -- server/pkg/db/generated
+      - run: make check
+      - run: make test-db
+        env:
+          AGENTHUB_TEST_DATABASE_URL: postgres://agenthub:agenthub_test_only@127.0.0.1:5432/agenthub_test?sslmode=disable
