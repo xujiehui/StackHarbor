@@ -38,7 +38,7 @@ async function listWorktrees(engine, repoPath) {
   const entries = [];
   for (const record of registrations.split('\n\n')) {
     const fields = record.split('\n');
-    const worktreePath = fields[0].slice('worktree '.length);
+    const worktreePath = path.normalize(fields[0].slice('worktree '.length));
     const slug = path.basename(worktreePath);
     if (!/^task-[0-9a-f-]{36}$/.test(slug) || worktreePath !== path.join(root, slug)) continue;
     const branchName = `nightshift/${slug}`;

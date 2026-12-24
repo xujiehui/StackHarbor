@@ -47,8 +47,9 @@ function readRepository(directory) {
   if (!commonReference || /[\x00\r\n]/.test(commonReference)) throw new Error('Invalid common Git directory pointer.');
   const commonDirectory = requireCanonicalDirectory(path.resolve(metadataDirectory, commonReference));
   const slug = path.basename(directory);
+  const registeredPointer = readMetadataFile(path.join(metadataDirectory, 'gitdir')).trimEnd();
   if (!TASK_DIRECTORY_PATTERN.test(slug) || metadataDirectory !== path.join(commonDirectory, 'worktrees', slug) ||
-      readMetadataFile(path.join(metadataDirectory, 'gitdir')).trimEnd() !== pointer ||
+      (process.platform === 'win32' ? path.normalize(registeredPointer) : registeredPointer) !== pointer ||
       readMetadataFile(path.join(metadataDirectory, 'HEAD')).trimEnd() !== `ref: refs/heads/nightshift/${slug}`) {
     throw new Error('The managed Git metadata, worktree name or task branch does not match.');
   }
@@ -159,13 +160,25 @@ function prepareTemporaryDirectory() {
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   requireCanonicalDirectory(directory);
   const statistics = fs.lstatSync(directory);
-  if (statistics.uid !== process.getuid() || (statistics.mode & 0o077)) throw new Error('The team Git temporary directory is not private.');
+  if (process.platform !== 'win32' && (statistics.uid !== process.getuid() || (statistics.mode & 0o077))) {
+    throw new Error('The team Git temporary directory is not private.');
+  }
   assertNoHardLinks(directory);
   return directory;
 }
 
 function wrapTeamGit(directory, args) {
-  if (process.platform !== 'darwin') throw new Error('Team Git write isolation requires macOS sandbox-exec.');
+  if (process.platform !== 'darwin') {
+    if (!['linux', 'win32'].includes(process.platform)) throw new Error('Team Git requires an available native isolation backend.');
+    const operation = validateArguments(args);
+    const repository = readRepository(directory);
+    const target = operation.readOnly ? null : inspectWriteTarget(repository, directory, operation);
+    const environment = { ...childEnvironment('git') };
+    environment.TMPDIR = environment.TMP = environment.TEMP = prepareTemporaryDirectory();
+    delete environment.SSH_AUTH_SOCK;
+    Object.assign(environment, { GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_MERGE_AUTOEDIT: 'no' });
+    return require('./team-git-staging').buildStagedGitInvocation({ directory, args, operation, repository, target, environment });
+  }
   try { fs.accessSync(SANDBOX, fs.constants.X_OK); }
   catch { throw new Error('macOS sandbox-exec is unavailable; team Git has not been started.'); }
   const operation = validateArguments(args);

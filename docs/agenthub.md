@@ -33,7 +33,7 @@ go run ./cmd/multica demo
 
 - Architecture section 3.3 labels admission as 17 codes but names 18. This workspace preserves all 18 named codes and checks the Go and OpenAPI vocabularies for drift.
 - The roadmap calls for 12 M1 tables, while architecture section 2.2 shows 10 tables including two M2 tables. `001_init` retains its eight M1 tables and adds the user, PAT, daemon token, and transcript persistence required by the PRD. `003_team_contract` records the two M2 tables separately without enabling their features.
-- The existing StackHarbor build targets macOS 12 Intel. AgentHub has no desktop build yet; the Electron runtime and minimum OS for the new app need a decision at the Desktop milestone.
+- StackHarbor Desktop has macOS, Windows, and Linux x64 / ARM64 build targets, with macOS-only controlled-role isolation documented in `apps/stackharbor-desktop/docs/platforms.md`. AgentHub still has no desktop build; its own runtime and minimum OS need a decision at the Desktop milestone.
 
 ## Next milestone
 

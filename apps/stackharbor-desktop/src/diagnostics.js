@@ -3,8 +3,8 @@
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const childProcess = require('node:child_process');
 const { childEnvironment } = require('./execution-policy');
+const { executeFile } = require('./platform-process');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const gibibyte = 1024 ** 3;
@@ -33,7 +33,7 @@ async function measureCpu() {
 function runProbe(command, args, env = childEnvironment('diagnostics')) {
   return new Promise(resolve => {
     const options = { cwd: os.tmpdir(), env, timeout: 5000, maxBuffer: 65536, killSignal: 'SIGKILL' };
-    childProcess.execFile(command, args, options, (error, stdout, stderr) => {
+    executeFile(command, args, options, (error, stdout, stderr) => {
       resolve({ success: !error, output: `${stdout}\n${stderr}` });
     });
   });
@@ -112,11 +112,15 @@ async function inspectTool(name, env) {
   const tool = { name, path: null, version: null, login: null };
   for (const directory of env.PATH.split(path.delimiter)) {
     if (!path.isAbsolute(directory)) continue;
-    const candidate = path.join(directory, name);
-    if (await canAccess(candidate, fs.constants.X_OK)) {
-      tool.path = candidate;
-      break;
+    const extensions = process.platform === 'win32' ? ['.exe', '.com', '.cmd', '.bat', ''] : [''];
+    for (const extension of extensions) {
+      const candidate = path.join(directory, `${name}${extension}`);
+      if (await canAccess(candidate, fs.constants.X_OK)) {
+        tool.path = candidate;
+        break;
+      }
     }
+    if (tool.path) break;
   }
   if (!tool.path) return tool;
   // 只保留数字版本和登录枚举，原始输出可能包含账户、密钥或错误堆栈。
@@ -138,12 +142,13 @@ async function diagnose(engine) {
     sampleResources(engine),
     Promise.all(['git', 'claude', 'codex'].map(name => inspectTool(name, env))),
     Promise.all(Object.entries(paths).map(async ([name, location]) => ({ name, path: location, status: await inspectDirectory(location) }))),
-    canAccess('/usr/bin/caffeinate', fs.constants.X_OK),
+    process.versions.electron ? true : canAccess('/usr/bin/caffeinate', fs.constants.X_OK),
   ]);
   return {
     checkedAt: new Date().toISOString(),
     system: { platform: os.platform(), release: process.getSystemVersion?.() || os.release(), arch: os.arch(), node: process.versions.node, electron: process.versions.electron ?? null },
     resources, tools, directories, keepAwake: { available, active: engine.keepAwake.isActive() },
+    isolation: require('./platform-sandbox').describePlatformIsolation(),
   };
 }
 

@@ -25,8 +25,11 @@ async function readActiveScope(engine, repoPath, taskId, worktree) {
     return stdout;
   }
   const registrations = await git(repoPath, '-c', 'core.quotePath=false', 'worktree', 'list', '--porcelain');
-  if (!registrations.split('\n\n').some(record => record.startsWith(`worktree ${worktreePath}\n`) &&
-      record.split('\n').includes(`branch refs/heads/${branchName}`))) throw new Error('Worktree 不属于所选仓库或分支已切换');
+  if (!registrations.split('\n\n').some(record => {
+    const fields = record.split('\n');
+    return fields[0].startsWith('worktree ') && path.normalize(fields[0].slice('worktree '.length)) === worktreePath &&
+      fields.includes(`branch refs/heads/${branchName}`);
+  })) throw new Error('Worktree 不属于所选仓库或分支已切换');
 
   const files = new Set();
   for (const args of [

@@ -27,7 +27,7 @@ echo "[3/4] 打包 macOS Intel (x64) .dmg 与 .zip 安装包..."
 npm run dist:mac-intel
 
 echo "[4/4] 构建完成！安装包位于:"
-ls -lh "$desktop_dist"/StackHarbor-*-mac-intel-x64.dmg "$desktop_dist"/StackHarbor-*-mac.zip
+ls -lh "$desktop_dist"/StackHarbor-*-mac-x64.dmg "$desktop_dist"/StackHarbor-*-mac-x64.zip
 
 read -r -p "是否立即安装 StackHarbor.app 到 /Applications 并解除首次隔离提示? [y/N] " REPLY
 if [[ "${REPLY:-n}" =~ ^[Yy]$ ]]; then

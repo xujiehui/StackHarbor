@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('path');
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, Notification, nativeImage, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, Notification, nativeImage, shell, clipboard, powerSaveBlocker } = require('electron');
 const { NightShiftDesktopEngine, inspectGitRepo } = require('./engine');
 const { preflight } = require('./preflight');
 const { listWorktrees, assertCleanupAllowed } = require('./worktree-manager');
@@ -90,6 +90,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     backgroundColor: '#090b0f',
+    icon: path.join(__dirname, 'guizhan.png'),
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 18 },
     webPreferences: {
@@ -110,7 +111,7 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 
   mainWindow.on('close', (event) => {
-    if (process.platform === 'darwin' && !app.isQuitting) {
+    if (tray && !app.isQuitting) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -118,8 +119,10 @@ function createWindow() {
 }
 
 function createTray() {
-  const icon = nativeImage.createFromPath(path.join(__dirname, 'guizhanTemplate.png'));
-  icon.setTemplateImage(true);
+  const macOs = process.platform === 'darwin';
+  const icon = nativeImage.createFromPath(path.join(__dirname, macOs ? 'guizhanTemplate.png' : 'guizhan.png'))
+    .resize({ width: macOs ? 18 : 20, height: macOs ? 18 : 20 });
+  icon.setTemplateImage(macOs);
   tray = new Tray(icon);
   tray.setToolTip('StackHarbor · 归栈研发工作台');
   if (process.platform === 'darwin') {
@@ -172,6 +175,11 @@ function createTray() {
     },
   ]);
   tray.setContextMenu(contextMenu);
+  tray.on('double-click', () => {
+    if (!mainWindow) createWindow();
+    mainWindow.show();
+    mainWindow.focus();
+  });
 }
 
 function registerIpc() {
@@ -471,7 +479,8 @@ if (defaultProfileNames.some(profileName => app.getPath('userData') === path.joi
 if (!app.requestSingleInstanceLock()) app.quit();
 else app.whenReady().then(() => {
   if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, 'guizhan.png'));
-  engine = new NightShiftDesktopEngine(app.getPath('userData'));
+  if (process.platform === 'win32') app.setAppUserModelId('com.nightshift.desktop');
+  engine = new NightShiftDesktopEngine(app.getPath('userData'), { powerSaveBlocker });
   engine.wrapCommand = wrapCommand;
   try { initializeCredentials(engine.userDataDir); } catch (error) { dialog.showErrorBox('凭据不可用', error.message); }
   scheduler = createShiftScheduler({ engine, dispatchGuard, send: publishShift, isOnline: () => net.isOnline(), trackOperation });

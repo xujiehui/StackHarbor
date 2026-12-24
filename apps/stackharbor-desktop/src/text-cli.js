@@ -1,7 +1,7 @@
 'use strict';
 
-const childProcess = require('node:child_process');
-const { mkdtemp, rm } = require('node:fs/promises');
+const { executeFile, terminateProcessTree } = require('./platform-process');
+const { mkdtemp, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { childEnvironment } = require('./execution-policy');
@@ -57,7 +57,7 @@ function parseCodexReply(output) {
   return reply.trim();
 }
 
-async function runTextCli({ provider = 'codex', model = '', instructions, input, timeout = 120000, rolePolicy, roleDataDir }, execute = childProcess.execFile) {
+async function runTextCli({ provider = 'codex', model = '', instructions, input, timeout = 120000, rolePolicy, roleDataDir }, execute = executeFile) {
   if (rolePolicy) {
     const { assertPolicyCurrent } = require('./team-store');
     const { hasStoredCredential } = require('./execution-policy');
@@ -83,7 +83,7 @@ async function runTextCli({ provider = 'codex', model = '', instructions, input,
       if (error) return reject(cliFailure(provider, error, `${stdout || ''}\n${stderr || ''}`));
       resolve(stdout);
     });
-    child.stdin.on('error', () => child.kill('SIGKILL'));
+    child.stdin.on('error', () => terminateProcessTree(child, 'SIGKILL'));
     child.stdin.end(content);
   });
   try {
@@ -92,10 +92,17 @@ async function runTextCli({ provider = 'codex', model = '', instructions, input,
       const servers = parseCodexServers(await executeCli(['mcp', 'list', '--json']));
       args = buildCodexTextArguments(servers, instructions, model);
     } else {
+      const instructionArguments = ['--system-prompt', instructions];
+      if (process.platform === 'win32') {
+        // Batch shims cannot safely carry multiline arguments; keep instructions out of cmd.exe.
+        const instructionFile = join(directory, 'instructions.txt');
+        await writeFile(instructionFile, instructions, { flag: 'wx', mode: 0o600 });
+        instructionArguments.splice(0, 2, '--system-prompt-file', instructionFile);
+      }
       args = ['-p', '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk',
         '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands', '--setting-sources', '',
         '--no-session-persistence', ...(model ? [`--model=${model}`] : []),
-        '--system-prompt', instructions];
+        ...instructionArguments];
     }
     const output = await executeCli(args, input);
     if (provider === 'codex') return { text: parseCodexReply(output) };

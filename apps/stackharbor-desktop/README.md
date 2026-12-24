@@ -1,13 +1,15 @@
-# StackHarbor · 归栈 (macOS 12 Monterey · Intel x64)
+# StackHarbor · 归栈 (macOS / Windows / Linux)
 
-**StackHarbor（归栈）** 是面向 **Intel Mac (x86_64)**、最低系统要求 **macOS 12.0 Monterey** 的原生研发工作台。
+**StackHarbor（归栈）** 是 Electron 研发工作台，提供 **macOS 12+（Intel / Apple Silicon）、Windows 10+、Linux 图形桌面** 的 x64 / ARM64 构建配置。移动端不在本项目支持范围内；原 macOS Intel 入口和历史用户数据保持兼容。
+
+[平台前提、功能边界、多平台打包与 GitHub Actions](docs/platforms.md)。Windows / Linux 已接入原生受控执行适配，但仍需原生系统安全和闭环验收；缺少隔离或安全检查失败时拒绝执行，不降级裸跑。
 
 [桌面功能更新、数据格式与回归记录](../../StackHarbor-Verification.md)
 
 ## 开发资料与目录
 
 - `src/`：主进程、执行引擎与渲染页面；`tests/`：自动回归与独立冒烟测试。
-- `build/`：渲染资源生成及 macOS 打包配置；`dist/`：本机打包输出，不作为源码维护。
+- `build/`：渲染资源生成及 macOS 沙箱授权配置；`dist/`：各平台打包输出，不作为源码维护。
 - [规划与评审文档](docs/README.md)：优化清单、工作台改版、页面布局和 UI 验收。
 - [功能规格](specs/ai-team-capabilities/requirements.md)：AI 团队与能力中心的需求、设计和任务。
 - `preview/`：独立页面预览，不参与正式应用启动。
@@ -15,12 +17,12 @@
 以下工作区命令默认从仓库根目录运行。桌面包名为 `stackharbor-desktop`；AgentHub Web / Go 骨架不是本应用的运行依赖。
 
 ## 为什么锁定 Electron 35.7.5？
-Electron v44+ 已移除对 macOS 12 (Monterey) 的支持。本项目明确锁定 `electron@35.7.5` 并设置 `LSMinimumSystemVersion = 12.0.0`，确保在 Intel Mac macOS 12 上原生启动、支持 Metal 硬件加速，且内置全部 StackHarbor 守护进程能力（无需额外部署 Go 后端）：
+本次继续锁定 `electron@35.7.5` 并设置 `LSMinimumSystemVersion = 12.0.0`，保留 macOS 12 的兼容目标，不顺带升级 Electron。桌面执行引擎内置于应用，无需额外部署 Go 后端：
 
-- **原生防休眠锁**：自动调用 macOS 系统内置 `caffeinate -dims`
+- **原生防休眠锁**：桌面应用使用 Electron `powerSaveBlocker` 支持三种系统；独立 Node 引擎在 macOS 上保留 `caffeinate` 后备实现。
 - **顶部菜单栏托盘 & 原生通知**：关闭窗口后后台继续运行，红线触发或批次结束时发送系统通知
 - **本地 Git 仓库选择器**：桌面版默认进入真实模式；通过左侧项目选择器或工作台「选择本地仓库」打开项目，之后会恢复上次选择的本地仓库。首次启动不再注入演示项目或示例任务，可从左侧「使用引导」查看完整流程。
-- **本地持久化**：状态索引保存到 `~/Library/Application Support/NightShift/nightshift-state.json`。新版还需同目录的 `nightshift-state.json.parts/` 和备份。请在退出应用后备份整个 NightShift 目录。
+- **本地持久化**：macOS 使用 `~/Library/Application Support/NightShift/`，Windows 使用 `%APPDATA%\NightShift\`，Linux 使用 `${XDG_CONFIG_HOME:-~/.config}/NightShift/`。状态索引为 `nightshift-state.json`，新版还需同目录的 `nightshift-state.json.parts/` 和备份。请在退出应用后备份整个 NightShift 目录；自定义配置目录保持不变。
 - **应用主题**：通过顶栏调色板图标或「更多工具 → 外观主题」切换主题。深色有归栈夜翠（默认）、墨夜琥珀、深海冰青、暮光藤紫；浅色有云白钴蓝、青瓷松绿、杏仁陶橙。主题即时生效，重新打开应用时会自动恢复。
 
 ## 执行真实任务
@@ -90,6 +92,8 @@ npm run install:mac-intel
 2. `npm run test:desktop`（验证桌面端引擎）
 3. `npm run dist:mac-intel`（在 `apps/stackharbor-desktop/dist/` 生成 DMG 和 ZIP）
 4. 可选自动复制到 `/Applications/StackHarbor.app` 并执行 `xattr -cr` 解除 Gatekeeper 未签名隔离提示。
+
+其他平台使用根目录 `npm run dist:desktop` 为当前系统 / 架构打包；`npm run dist:mac`、`npm run dist:win`、`npm run dist:linux` 分别生成该系统的 x64 / ARM64 包。请在对应系统构建，或下载 GitHub Actions Artifacts，不要在 Windows / Linux 调用 Intel Mac 安装脚本。
 
 ## 手动开发调试
 

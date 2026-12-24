@@ -14,14 +14,30 @@ const common = [
   'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'CI', 'NO_COLOR',
   'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
   'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE',
+  'SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+  'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432', 'HOMEDRIVE', 'HOMEPATH',
 ];
+
+function readWindowsCredential(userDataDir, name) {
+  const response = require('./platform-sandbox').runWindowsStorage({ operation: 'read', directory: userDataDir, name });
+  if (response.data === null) return null;
+  if (typeof response.data !== 'string') throw new Error('系统凭据存储返回无效结果。');
+  return Buffer.from(response.data, 'base64');
+}
+
+function replaceWindowsCredential(userDataDir, name, encrypted) {
+  const previous = readWindowsCredential(userDataDir, name);
+  require('./platform-sandbox').runWindowsStorage({ operation: encrypted ? 'write' : 'delete', directory: userDataDir, name,
+    expected: previous?.toString('base64') ?? null, ...(encrypted ? { data: encrypted.toString('base64') } : {}) });
+}
 
 function safeStorage() {
   try {
-    const storage = process.platform === 'darwin' && require('electron').safeStorage;
-    if (storage && storage.isEncryptionAvailable()) return storage;
+    const storage = require('electron').safeStorage;
+    const plaintextBackend = process.platform === 'linux' && storage?.getSelectedStorageBackend?.() === 'basic_text';
+    if (storage?.isEncryptionAvailable() && !plaintextBackend) return storage;
   } catch { /* Electron may not be installed in CLI-only environments. */ }
-  throw new Error('macOS 钥匙串或 Electron safeStorage 不可用，无法安全存取凭据');
+  throw new Error('系统密钥服务或 Electron safeStorage 不可用，无法安全存取凭据');
 }
 
 function initializeCredentials(userDataDir) {
@@ -29,10 +45,12 @@ function initializeCredentials(userDataDir) {
   const loaded = new Map();
   for (const provider of providers) {
     const file = path.join(userDataDir, `${provider}.enc`);
-    if (!fs.existsSync(file)) continue;
+    const encrypted = process.platform === 'win32' ? readWindowsCredential(userDataDir, `${provider}.enc`)
+      : fs.existsSync(file) ? fs.readFileSync(file) : null;
+    if (encrypted === null) continue;
     const storage = safeStorage();
     try {
-      const record = JSON.parse(storage.decryptString(fs.readFileSync(file)));
+      const record = JSON.parse(storage.decryptString(encrypted));
       if (record.provider !== provider || typeof record.value !== 'string' || !record.value) throw new Error();
       loaded.set(provider, record.value);
     } catch { throw new Error(`${provider} 凭据读取失败，请重新设置`); }
@@ -46,6 +64,12 @@ function configureCredentials(userDataDir, provider, value) {
   }
   const storage = safeStorage();
   const file = path.join(userDataDir, `${provider}.enc`);
+  if (process.platform === 'win32') {
+    replaceWindowsCredential(userDataDir, `${provider}.enc`, value ? storage.encryptString(JSON.stringify({ provider, value })) : null);
+    if (value) credentials.set(provider, value);
+    else credentials.delete(provider);
+    return;
+  }
   if (!value) {
     fs.rmSync(file, { force: true });
     credentials.delete(provider);
@@ -69,6 +93,11 @@ function configureToolCredential(userDataDir, serverId, value, endpoint) {
       value.length > 16384 || /[\0\r\n]/.test(value) || (value && !value.trim())) throw new Error('无效的 MCP 凭据。');
   if (typeof endpoint !== 'string' || !endpoint) throw new Error('MCP 凭据必须绑定已保存的服务器地址。');
   const filename = path.join(userDataDir, `mcp-${serverId}.enc`);
+  if (process.platform === 'win32') {
+    replaceWindowsCredential(userDataDir, `mcp-${serverId}.enc`, value
+      ? safeStorage().encryptString(JSON.stringify({ serverId, endpoint, value })) : null);
+    return;
+  }
   if (!value) { fs.rmSync(filename, { force: true }); return; }
   const temporary = `${filename}.${randomUUID()}`;
   try {
@@ -81,10 +110,20 @@ function configureToolCredential(userDataDir, serverId, value, endpoint) {
 
 function readToolCredential(userDataDir, serverId, endpoint) {
   if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(serverId)) throw new Error('未知 MCP 服务器。');
+  if (process.platform === 'win32') {
+    const encrypted = readWindowsCredential(userDataDir, `mcp-${serverId}.enc`);
+    if (encrypted === null) return '';
+    try {
+      const record = JSON.parse(safeStorage().decryptString(encrypted));
+      if (record.serverId !== serverId || record.endpoint !== endpoint || typeof record.value !== 'string' || /[\0\r\n]/.test(record.value)) throw new Error();
+      return record.value;
+    } catch { throw new Error('MCP 凭据读取失败，请重新设置。'); }
+  }
   const filename = path.join(userDataDir, `mcp-${serverId}.enc`);
   const statistics = fs.lstatSync(filename, { throwIfNoEntry: false });
   if (!statistics) return '';
-  if (!statistics.isFile() || statistics.nlink !== 1 || statistics.size > 65536 || (statistics.mode & 0o077)) throw new Error('MCP 凭据存储不安全。');
+  if (!statistics.isFile() || statistics.nlink !== 1 || statistics.size > 65536 ||
+      (process.platform !== 'win32' && (statistics.mode & 0o077))) throw new Error('MCP 凭据存储不安全。');
   const descriptor = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
     const record = JSON.parse(safeStorage().decryptString(fs.readFileSync(descriptor)));
@@ -95,7 +134,7 @@ function readToolCredential(userDataDir, serverId, endpoint) {
 }
 
 function temporaryRoot() {
-  return path.join(os.tmpdir(), `nightshift-${process.getuid()}`);
+  return path.join(os.tmpdir(), `nightshift-${typeof process.getuid === 'function' ? process.getuid() : 'private-runtime'}`);
 }
 
 function getMacOsCertificateLock() {
@@ -125,7 +164,10 @@ function childEnvironment(phase, provider = phase, credentialSource = 'default')
   if (cli === 'codex') names.push('CODEX_HOME', 'OPENAI_BASE_URL', 'OPENAI_API_KEY', 'CODEX_API_KEY');
   const env = Object.create(null);
   for (const name of names) if (process.env[name] !== undefined) env[name] = process.env[name];
-  env.PATH = [process.env.PATH, path.join(os.homedir(), '.local/bin'), '/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin'].filter(Boolean).join(path.delimiter);
+  const additionalPaths = process.platform === 'win32'
+    ? [process.env.APPDATA && path.join(process.env.APPDATA, 'npm')]
+    : ['/usr/local/bin', '/opt/homebrew/bin', '/usr/bin', '/bin'];
+  env.PATH = [process.env.PATH, path.join(os.homedir(), '.local', 'bin'), ...additionalPaths].filter(Boolean).join(path.delimiter);
   if (credentialSource === 'stored' && !credentials.has(cli)) throw new Error('未配置所选的安全存储凭据。');
   if (credentialSource !== 'cli' && credentials.has(cli)) {
     if (cli === 'claude') {
@@ -136,11 +178,14 @@ function childEnvironment(phase, provider = phase, credentialSource = 'default')
       env.CODEX_API_KEY = env.OPENAI_API_KEY = credentials.get(cli);
     }
   }
-  if (process.platform === 'darwin' && restricted.includes(phase)) {
+  if (['darwin', 'linux', 'win32'].includes(process.platform) && restricted.includes(phase)) {
     const root = temporaryRoot();
     fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     const stat = fs.lstatSync(root);
-    if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) throw new Error('NightShift 临时目录权限不安全');
+    if (!stat.isDirectory() || stat.isSymbolicLink() ||
+        (process.platform !== 'win32' && (stat.uid !== process.getuid() || (stat.mode & 0o077)))) {
+      throw new Error('NightShift 临时目录权限不安全');
+    }
     env.TMPDIR = env.TMP = env.TEMP = root;
   }
   return env;
@@ -165,7 +210,30 @@ function useExternalCodexSandbox(args) {
 }
 
 function wrapCommand(command, args, cwd, phase) {
-  if (process.platform !== 'darwin' || !restricted.includes(phase)) return { command, args };
+  if (!restricted.includes(phase)) return { command, args };
+  if (process.platform !== 'darwin') {
+    if (!['verify', 'baseline'].includes(phase)) return { command, args };
+    const worktree = fs.realpathSync(cwd);
+    const temporary = fs.realpathSync(temporaryRoot());
+    const environment = childEnvironment(phase);
+    const home = path.join(temporary, 'command-home');
+    fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+    Object.assign(environment, { HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
+      XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home, XDG_DATA_HOME: home, XDG_STATE_HOME: home,
+      GIT_OPTIONAL_LOCKS: '0' });
+    const readPaths = [];
+    const pointer = path.join(worktree, '.git');
+    if (fs.lstatSync(pointer, { throwIfNoEntry: false })?.isFile()) {
+      const match = /^gitdir: ([^\r\n]+)\r?\n?$/.exec(fs.readFileSync(pointer, 'utf8'));
+      if (!match) throw new Error('Worktree Git 元数据无效');
+      const metadata = fs.realpathSync(path.resolve(worktree, match[1]));
+      readPaths.push(metadata, fs.realpathSync(path.resolve(metadata, fs.readFileSync(path.join(metadata, 'commondir'), 'utf8').trim())));
+    }
+    return require('./platform-sandbox').buildSandboxInvocation(command, args, {
+      cwd: worktree, writePaths: [worktree, temporary], readPaths, environment, network: true,
+      ...(process.platform === 'win32' ? { commandText: args.at(-1) } : {}),
+    });
+  }
   const sandbox = '/usr/bin/sandbox-exec';
   try { fs.accessSync(sandbox, fs.constants.X_OK); }
   catch { throw new Error('macOS sandbox-exec 不可用，已阻止未隔离的任务执行'); }

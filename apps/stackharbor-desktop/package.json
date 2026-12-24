@@ -3,15 +3,18 @@
   "productName": "StackHarbor",
   "version": "0.1.3",
   "private": true,
-  "description": "StackHarbor（归栈）· AI 研发任务调度与交付工作台 (macOS 12+ Intel x64)",
+  "description": "StackHarbor（归栈）· AI 研发任务调度与交付工作台 (macOS / Windows / Linux)",
   "main": "src/main.js",
   "author": "StackHarbor Studio",
   "license": "MIT",
   "scripts": {
     "build:renderer": "node build/renderer.cjs",
-    "prestart": "npm run build:renderer",
+    "build:native": "node build/native.cjs",
+    "prestart": "npm run build:renderer && npm run build:native",
     "start": "electron .",
     "test": "node --test --test-concurrency=2 tests/*.test.js",
+    "test:platform": "node --test tests/platform-process.test.js tests/platform-runtime.test.js",
+    "test:isolation": "node --test --test-concurrency=1 tests/platform-isolation.test.js tests/team-git-staging.test.js",
     "test:codex-startup": "node tests/codex-startup-smoke.cjs",
     "test:codex-tools": "node tests/codex-tools-smoke.cjs",
     "test:codex-https": "node tests/codex-https-smoke.cjs",
@@ -19,10 +22,16 @@
     "test:ui": "npm run build:renderer && electron tests/ui-reference-smoke.cjs",
     "test:chat-ui": "npm run build:renderer && electron tests/conversation-v2-smoke.cjs",
     "test:task-cleanup": "npm run build:renderer && electron tests/task-cleanup-smoke.cjs",
+    "predist": "npm run build:renderer && npm run build:native",
+    "dist": "electron-builder --publish never",
+    "dist:mac": "npm run build:renderer && electron-builder --mac --x64 --arm64 --publish never",
+    "dist:mac-arm64": "npm run build:renderer && electron-builder --mac --arm64 --publish never",
+    "dist:win": "npm run build:renderer && npm run build:native && electron-builder --win --x64 --publish never && electron-builder --win --arm64 --publish never",
+    "dist:linux": "npm run build:renderer && electron-builder --linux --x64 --arm64 --publish never",
     "predist:mac-intel": "npm run build:renderer",
-    "dist:mac-intel": "electron-builder --mac dmg zip --x64",
+    "dist:mac-intel": "electron-builder --mac dmg zip --x64 --publish never",
     "predist:mac-intel:dir": "npm run build:renderer",
-    "dist:mac-intel:dir": "electron-builder --mac dir --x64"
+    "dist:mac-intel:dir": "electron-builder --mac dir --x64 --publish never"
   },
   "devDependencies": {
     "electron": "35.7.5",
@@ -33,6 +42,8 @@
   "build": {
     "appId": "com.nightshift.desktop",
     "productName": "StackHarbor",
+    "artifactName": "StackHarbor-${version}-${os}-${arch}.${ext}",
+    "asarUnpack": ["node_modules/@anthropic-ai/sandbox-runtime/vendor/**/*"],
     "directories": {
       "buildResources": "build",
       "output": "dist"
@@ -53,23 +64,41 @@
         "NSHighResolutionCapable": true
       },
       "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "icon": "src/guizhan.png",
+      "extraResources": [
         {
-          "target": "dmg",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64"
-          ]
+          "from": "native/windows-helper/bin/stackharbor-helper-${arch}.exe",
+          "to": "native/stackharbor-helper-${arch}.exe"
         }
+      ],
+      "target": [
+        "nsis",
+        "zip"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "linux": {
+      "icon": "src/guizhan.png",
+      "category": "Development",
+      "maintainer": "StackHarbor Studio",
+      "target": [
+        "AppImage",
+        "deb",
+        "tar.gz"
       ]
     },
     "dmg": {
-      "title": "StackHarbor ${version} (macOS Intel)",
-      "artifactName": "StackHarbor-${version}-mac-intel-x64.${ext}",
+      "title": "StackHarbor ${version} (macOS ${arch})",
       "contents": [
         {
           "x": 140,
@@ -90,8 +119,10 @@
     }
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "^0.0.84",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "ajv": "^8.20.0",
+    "cross-spawn": "^7.1.2",
     "smol-toml": "^1.9.1"
   }
 }

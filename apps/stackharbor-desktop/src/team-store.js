@@ -492,8 +492,25 @@ function readSnapshot(directory) {
 }
 
 function loadDocument(userDataDir) {
+  if (process.platform === 'win32') return readWindowsSnapshot(userDataDir).document;
   const directory = inspectDirectory(userDataDir);
   return directory ? readSnapshot(directory).document : createInitialDocument();
+}
+
+function readWindowsSnapshot(userDataDir) {
+  const { runWindowsStorage } = require('./platform-sandbox');
+  const response = runWindowsStorage({ operation: 'read', directory: userDataDir, name: STORE_NAME });
+  if (response.data === null) return { bytes: null, document: createInitialDocument() };
+  if (typeof response.data !== 'string') fail('TEAM_CORRUPT_STORE', 'Invalid private storage response.');
+  const bytes = Buffer.from(response.data, 'base64');
+  requireCondition(bytes.length <= MAX_STORE_BYTES, 'teamFile', 'Team storage exceeds the supported size.');
+  let document;
+  try {
+    document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    validateDocument(document);
+  } catch { fail('TEAM_CORRUPT_STORE', 'Team storage has an unsupported or invalid schema. The original file was not changed.'); }
+  addMissingSpecialistPresets(document);
+  return { bytes, document };
 }
 
 function removeOwnedFile(directory, filename, expectedStats) {
@@ -552,6 +569,20 @@ function sameIdentityOrMissing(first, second) {
 
 function writeDocument(userDataDir, expectedRevision, mutate) {
   validateVersion(expectedRevision, 'expectedRevision', true);
+  if (process.platform === 'win32') {
+    const baseline = readWindowsSnapshot(userDataDir);
+    if (baseline.document.revision !== expectedRevision) fail('TEAM_CONFLICT', 'Team configuration changed. Reload before saving.', 'expectedRevision',
+      { expectedRevision, currentRevision: baseline.document.revision });
+    const document = structuredClone(baseline.document);
+    mutate(document);
+    document.revision = validateVersion(document.revision + 1, 'revision');
+    validateDocument(document);
+    const bytes = Buffer.from(`${JSON.stringify(document)}\n`, 'utf8');
+    requireCondition(bytes.length <= MAX_STORE_BYTES, 'teamFile', 'Team storage exceeds the supported size.');
+    require('./platform-sandbox').runWindowsStorage({ operation: 'write', directory: userDataDir, name: STORE_NAME,
+      expected: baseline.bytes?.toString('base64') ?? null, data: bytes.toString('base64') });
+    return publicDocument(document);
+  }
   const directory = inspectDirectory(userDataDir, true);
   const lockfile = path.join(directory.canonical, `${STORE_NAME}.lock`);
   let descriptor;

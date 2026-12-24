@@ -9,6 +9,7 @@ const { assertPolicyCurrent } = require('./team-store');
 const { callAuthorizedTool } = require('./team-mcp');
 const { redactSecrets } = require('./renderer/privacy');
 const { readToolCredential, hasStoredCredential } = require('./execution-policy');
+const { buildShellInvocation } = require('./platform-process');
 
 async function executeRole(engine, policy, input, worktreePath, run, deadline, emit, protectedPaths) {
   const controller = run.controller || (run.controller = new AbortController());
@@ -45,10 +46,10 @@ async function executeRole(engine, policy, input, worktreePath, run, deadline, e
         return removeCredential(result);
       },
       executeCommand: async (command, directory) => {
-        if (process.platform !== 'darwin') throw new Error('角色命令执行仅支持已配置沙箱的 macOS。');
         // 宿主已批准的完整命令也必须经过外层沙箱，不能降级为裸 shell。
         if (!engine.wrapCommand) throw new Error('角色命令缺少必需的沙箱包装，已阻止执行。');
-        const result = await engine._spawnWithTimeout('/bin/sh', ['-c', command], directory, run,
+        const invocation = buildShellInvocation(command);
+        const result = await engine._spawnWithTimeout(invocation.command, invocation.args, directory, run,
           Math.max(1, Math.min(600000, deadline - Date.now())), 'verify');
         if (result.code !== 0) throw new Error(`获准命令执行失败（退出码 ${result.code}）：${redactSecrets(result.stderr || result.stdout).slice(-4000)}`);
         return { stdout: redactSecrets(result.stdout), stderr: redactSecrets(result.stderr), code: result.code };

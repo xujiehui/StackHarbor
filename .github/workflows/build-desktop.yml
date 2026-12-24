@@ -1,0 +1,112 @@
+name: Build StackHarbor Desktop
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            platform: mac
+            arch: x64
+          - runner: macos-15
+            platform: mac
+            arch: arm64
+          - runner: windows-2022
+            platform: win
+            arch: x64
+          - runner: windows-2022
+            platform: win
+            arch: arm64
+          - runner: ubuntu-22.04
+            platform: linux
+            arch: x64
+          - runner: ubuntu-22.04
+            platform: linux
+            arch: arm64
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      GIT_AUTHOR_NAME: StackHarbor CI
+      GIT_AUTHOR_EMAIL: ci@example.invalid
+      GIT_COMMITTER_NAME: StackHarbor CI
+      GIT_COMMITTER_EMAIL: ci@example.invalid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        if: runner.os == 'Windows'
+        with:
+          go-version-file: apps/stackharbor-desktop/native/windows-helper/go.mod
+          cache-dependency-path: apps/stackharbor-desktop/native/windows-helper/go.sum
+      - name: Install Linux isolation test prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build Windows native isolation helpers
+        if: runner.os == 'Windows'
+        run: npm --prefix apps/stackharbor-desktop run build:native
+      - name: Run Windows native security tests as a disposable standard user
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./.github/scripts/test-windows-native.ps1
+      - name: Run cross-platform process and runtime tests
+        if: runner.os != 'Windows'
+        run: npm run test:platform
+      - name: Run native isolation and restricted Git tests
+        if: runner.os != 'Windows'
+        run: npm run test:isolation
+      - name: Run engine tests
+        if: runner.os != 'Windows'
+        run: npm run test:desktop
+      - name: Run isolated UI smoke tests
+        if: runner.os != 'Linux'
+        working-directory: apps/stackharbor-desktop
+        timeout-minutes: 12
+        run: npm run test:ui && npm run test:chat-ui && npm run test:task-cleanup
+      - name: Run isolated UI smoke tests with a virtual display
+        if: runner.os == 'Linux'
+        working-directory: apps/stackharbor-desktop
+        timeout-minutes: 12
+        run: |
+          xvfb-run -a npm run test:ui
+          xvfb-run -a npm run test:chat-ui
+          xvfb-run -a npm run test:task-cleanup
+      - name: Build installers without publishing
+        run: npm run dist:desktop -- --${{ matrix.platform }} --${{ matrix.arch }}
+      - name: Upload installers and archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: StackHarbor-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            apps/stackharbor-desktop/dist/StackHarbor-*.dmg
+            apps/stackharbor-desktop/dist/StackHarbor-*.zip
+            apps/stackharbor-desktop/dist/StackHarbor-*.exe
+            apps/stackharbor-desktop/dist/StackHarbor-*.AppImage
+            apps/stackharbor-desktop/dist/StackHarbor-*.deb
+            apps/stackharbor-desktop/dist/StackHarbor-*.tar.gz

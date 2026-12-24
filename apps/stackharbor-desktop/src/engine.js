@@ -14,6 +14,7 @@ const { inspectRecovery } = require('./recovery');
 const { redactSecrets, formatCliLog } = require('./renderer/privacy');
 const { compileRolePolicy, assertPolicyCurrent, loadTeam } = require('./team-store');
 const { executeRole, saveRoleArtifact } = require('./role-execution');
+const { buildShellInvocation, spawnCommand, terminateProcessTree } = require('./platform-process');
 
 const DEFAULT_PROTECTED_PATHS = ['.env*', 'migrations/*', 'package-lock.json'];
 const DEFAULT_MAX_FILES_CHANGED = 50;
@@ -117,16 +118,19 @@ function buildTaskCommitMessage(task, summary, changedFiles, gateResults) {
 }
 
 function buildAgentArgs(runtime, prompt, sessionId, model) {
+  let promptArguments = ['--', prompt];
+  // Windows batch shims reject multiline arguments; agents receive the prompt through stdin instead.
+  if (process.platform === 'win32') promptArguments = runtime === 'codex' ? ['--', '-'] : [];
   if (runtime === 'codex') {
     const args = ['-s', 'workspace-write', '-a', 'never', 'exec', '--json'];
     if (sessionId) args.push('resume');
     if (model) args.push(`--model=${model}`);
     if (sessionId) args.push(sessionId);
-    return [...args, '--', prompt];
+    return [...args, ...promptArguments];
   }
   return ['-p', '--verbose', '--output-format', 'stream-json', '--permission-mode', 'acceptEdits',
     ...(model ? [`--model=${model}`] : []),
-    ...(sessionId ? ['--resume', sessionId] : []), '--', prompt];
+    ...(sessionId ? ['--resume', sessionId] : []), ...promptArguments];
 }
 
 function classifyFailure(result) {
@@ -221,11 +225,19 @@ class LoopDetector {
 }
 
 class KeepAwakeManager {
-  constructor() {
+  constructor(powerSaveBlocker) {
     this.proc = null;
+    this.powerSaveBlocker = powerSaveBlocker;
+    this.blockerId = null;
   }
 
   acquire() {
+    if (this.powerSaveBlocker) {
+      try {
+        if (!this.isActive()) this.blockerId = this.powerSaveBlocker.start('prevent-display-sleep');
+        return { active: this.isActive(), pid: null };
+      } catch (error) { return { active: false, pid: null, error: error.message }; }
+    }
     if (this.proc && !this.proc.killed) return { active: true, pid: this.proc.pid };
     if (process.platform !== 'darwin') {
       return { active: false, pid: null, note: 'non-darwin' };
@@ -243,6 +255,10 @@ class KeepAwakeManager {
   }
 
   release() {
+    if (this.blockerId !== null) {
+      try { this.powerSaveBlocker.stop(this.blockerId); } catch { /* Already released. */ }
+      this.blockerId = null;
+    }
     if (this.proc && !this.proc.killed) {
       try {
         this.proc.kill('SIGTERM');
@@ -253,6 +269,7 @@ class KeepAwakeManager {
   }
 
   isActive() {
+    if (this.powerSaveBlocker) return this.blockerId !== null && this.powerSaveBlocker.isStarted(this.blockerId);
     return Boolean(this.proc && !this.proc.killed);
   }
 }
@@ -263,7 +280,7 @@ function inspectGitRepo(repoPath) {
   }
   try {
     const branch = git(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD']).trim();
-    const topLevel = git(repoPath, ['rev-parse', '--show-toplevel']).trim();
+    const topLevel = fs.realpathSync(git(repoPath, ['rev-parse', '--show-toplevel']).trim());
     return {
       valid: true,
       repoPath: topLevel,
@@ -276,20 +293,15 @@ function inspectGitRepo(repoPath) {
 }
 
 function signalProcessGroup(child, signal) {
-  if (!child.pid) return;
-  try {
-    process.kill(-child.pid, signal);
-  } catch (_) {
-    try { child.kill(signal); } catch (_) {}
-  }
+  terminateProcessTree(child, signal);
 }
 
 class NightShiftDesktopEngine extends EventEmitter {
-  constructor(userDataDir) {
+  constructor(userDataDir, { powerSaveBlocker } = {}) {
     super();
     this.userDataDir = userDataDir;
     this.stateFile = path.join(userDataDir, 'nightshift-state.json');
-    this.keepAwake = new KeepAwakeManager();
+    this.keepAwake = new KeepAwakeManager(powerSaveBlocker);
     this.activeRuns = new Map();
   }
 
@@ -471,7 +483,10 @@ class NightShiftDesktopEngine extends EventEmitter {
       }
       const stageOptions = cwd => ({
         gates, run, deadline, emit,
-        execute: (script, timeout, phase) => this._spawnWithTimeout('/bin/sh', ['-c', script], cwd, run, timeout, phase),
+        execute: (script, timeout, phase) => {
+          const invocation = buildShellInvocation(script);
+          return this._spawnWithTimeout(invocation.command, invocation.args, cwd, run, timeout, phase);
+        },
       });
       let baseline;
       if (projectConfig.baselineEnabled && !run.canceled) {
@@ -503,7 +518,8 @@ class NightShiftDesktopEngine extends EventEmitter {
         if (run.canceled) return finish('canceled', '任务已停止，保留 Worktree');
         const agent = rolePolicy
           ? await executeRole(this, rolePolicy, prompt, worktreePath, run, deadline, emit, protectedPaths)
-          : await this._spawnWithTimeout(command, buildAgentArgs(runtime, prompt, sessionId, model), worktreePath, run, deadline - Date.now(), 'agent');
+          : await this._spawnWithTimeout(command, buildAgentArgs(runtime, prompt, sessionId, model), worktreePath, run,
+            deadline - Date.now(), 'agent', process.platform === 'win32' ? prompt : undefined);
         if (agent.sessionId) sessionId = agent.sessionId;
         if (agent.summary) summary = agent.summary;
         this._checkWorktree(repoPath, worktree);
@@ -663,7 +679,8 @@ class NightShiftDesktopEngine extends EventEmitter {
     const registrations = git(repoPath, ['-c', 'core.quotePath=false', 'worktree', 'list', '--porcelain']).split('\n\n');
     const worktreeIsRegistered = registrations.some(record => {
       const fields = record.split('\n');
-      return fields.includes(`worktree ${worktreePath}`) && fields.includes(`branch refs/heads/${branchName}`);
+      return fields.some(field => field.startsWith('worktree ') && path.normalize(field.slice('worktree '.length)) === worktreePath) &&
+        fields.includes(`branch refs/heads/${branchName}`);
     });
     if (!worktreeIsRegistered || !fs.existsSync(worktreePath) || fs.realpathSync(worktreePath) !== worktreePath) {
       throw new Error('Worktree 不存在或分支已被切换，请到 Git 仓库手动检查');
@@ -823,8 +840,11 @@ class NightShiftDesktopEngine extends EventEmitter {
         for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
       }
       const invocation = this.wrapCommand ? this.wrapCommand(command, args, cwd, phase) : { command, args };
-      const child = spawn(invocation.command, invocation.args, { cwd, detached: true, env, stdio: [reviewing ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
-      if (reviewing) {
+      if (invocation.env) Object.assign(env, invocation.env);
+      const receivesInput = reviewing || (phase === 'agent' && process.platform === 'win32');
+      const child = spawnCommand(invocation.command, invocation.args, { cwd, detached: process.platform !== 'win32', env,
+        stdio: [receivesInput ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+      if (receivesInput) {
         child.stdin.on('error', () => { report.inputError = true; });
         child.stdin.end(input);
       }

@@ -9,6 +9,8 @@ const { parse, stringify } = require('smol-toml');
 const { childEnvironment } = require('./execution-policy');
 const { buildCodexTextArguments, parseCodexReply } = require('./text-cli');
 const { validateModel } = require('./renderer/ai-config');
+const { buildSandboxInvocation } = require('./platform-sandbox');
+const { terminateProcessTree } = require('./platform-process');
 
 const authenticationNames = {
   codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
@@ -19,8 +21,8 @@ const maximumCredentialBytes = 64 * 1024;
 const maximumOutputBytes = 4 * 1024 * 1024;
 const failureMessages = {
   policy: '角色 CLI 策略或输入无效。',
-  platform: '角色 CLI 只支持具有 sandbox-exec 的 macOS，已阻止未隔离启动。',
-  sandbox: '无法建立角色 CLI 的 macOS 沙箱，已阻止启动。',
+  platform: '当前系统缺少可用的原生隔离后端，已阻止未隔离的角色 CLI 启动。',
+  sandbox: '无法建立角色 CLI 的原生沙箱，已阻止启动。',
   configuration: '无法安全读取所选 CLI 的最小路由配置。',
   unsupported: '所选 CLI 使用了不能安全隔离的认证或路由配置，请改用显式 API Key 或受支持的登录文件。',
   authentication: '所选认证来源不可用；请由宿主确认已保存凭据，或检查所选 CLI 的登录来源。',
@@ -324,8 +326,45 @@ function canonicalLocation(location) {
   }
 }
 
-function sandboxInvocation(settings, directories, sourceDirectories) {
-  if (process.platform !== 'darwin') throw roleFailure('platform');
+function getRoleNetworkDomains(settings, directories, environment) {
+  const domains = new Set(settings.provider === 'codex'
+    ? ['api.openai.com', 'chatgpt.com', '*.chatgpt.com', 'auth.openai.com']
+    : ['api.anthropic.com', 'console.anthropic.com', 'auth.anthropic.com', 'claude.ai', 'api.claude.com', 'platform.claude.com']);
+  const routes = [settings.provider === 'codex' ? environment.OPENAI_BASE_URL : environment.ANTHROPIC_BASE_URL];
+  if (settings.provider === 'codex') {
+    const configuration = parse(fs.readFileSync(path.join(directories.codex, 'config.toml'), 'utf8'));
+    routes.push(configuration.model_providers?.[configuration.model_provider]?.base_url);
+    if (configuration.model_provider === 'ollama') routes.push('http://127.0.0.1:11434', 'http://localhost:11434');
+    if (configuration.model_provider === 'lmstudio') routes.push('http://127.0.0.1:1234', 'http://localhost:1234');
+  }
+  for (const route of routes.filter(Boolean)) {
+    const endpoint = new URL(route);
+    if (!['https:', 'http:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) throw roleFailure('configuration');
+    domains.add(endpoint.host);
+  }
+  return [...domains];
+}
+
+function sandboxInvocation(settings, directories, sourceDirectories, environment) {
+  if (process.platform !== 'darwin') {
+    const denied = [...Object.values(sourceDirectories), settings.repoPath, path.resolve(__dirname, '..'),
+      directories.codex + '/skills', directories.home + '/.agents', directories.home + '/.claude/skills'];
+    for (const home of new Set([settings.sourceHome, path.resolve(os.homedir())])) {
+      for (const relative of ['.codex', '.claude', '.claude.json', '.cursor', '.agents', '.config/codex', '.config/claude']) {
+        denied.push(path.join(home, relative));
+      }
+    }
+    const policy = { cwd: directories.cwd, writePaths: [directories.root], readPaths: [],
+      denyReadPaths: denied.filter(Boolean), environment, network: true,
+      ...(process.platform === 'linux' ? { networkDomains: getRoleNetworkDomains(settings, directories, environment) } : {}) };
+    try {
+      // Build the real policy before CLI preflight; unsupported installations must fail closed.
+      const template = buildSandboxInvocation(settings.command, ['--help'], policy);
+      const request = JSON.parse(Buffer.from(template.args[1], 'base64').toString('utf8'));
+      return args => ({ ...template, args: [template.args[0], Buffer.from(JSON.stringify({ ...request,
+        args: [...request.args.slice(0, -1), ...args] })).toString('base64')] });
+    } catch { throw roleFailure('platform'); }
+  }
   try { fs.accessSync('/usr/bin/sandbox-exec', fs.constants.X_OK); } catch { throw roleFailure('platform'); }
   let certificateLock;
   try {
@@ -386,14 +425,14 @@ function requireHelpFlags(output, flags) {
 /**
  * A role owns its temporary HOME until close(); callers must close in finally.
  * execute is spawn-compatible. Only a trusted test executor explicitly marked
- * execute.roleCliTestOnly = true may bypass the macOS wrapper; there is no fallback.
+ * execute.roleCliTestOnly = true may bypass the native wrapper; there is no fallback.
  * The host must validate stored-account availability before invoking this adapter:
  * childEnvironment supplies the key, but does not expose its provenance.
  */
 async function createRoleModel(options = {}) {
   const settings = validateOptions(options);
   const testOnly = options.execute?.roleCliTestOnly === true;
-  if (!testOnly && process.platform !== 'darwin') throw roleFailure('platform');
+  if (!testOnly && !['darwin', 'linux', 'win32'].includes(process.platform)) throw roleFailure('platform');
   if (options.signal?.aborted) throw roleFailure('canceled');
   const execute = options.execute || childProcess.spawn;
   const directories = createDirectories();
@@ -406,6 +445,7 @@ async function createRoleModel(options = {}) {
   let environment;
   let invocation;
   let model;
+  let codexConfiguration;
 
   function emit(event) {
     try { options.onEvent?.({ ...event, provider: settings.provider }); } catch { /* Observers cannot break process cleanup. */ }
@@ -449,6 +489,7 @@ async function createRoleModel(options = {}) {
 
       function terminate(signal = 'SIGTERM') {
         if (!child) return;
+        if (!testOnly && process.platform === 'win32') return terminateProcessTree(child, signal);
         if (!testOnly && Number.isInteger(pid) && pid > 0) {
           try { process.kill(-pid, signal); return; } catch { /* A failed spawn may not have a process group. */ }
         }
@@ -484,8 +525,8 @@ async function createRoleModel(options = {}) {
 
       try {
         const wrapped = invocation(args);
-        child = execute(wrapped.command, wrapped.args, { cwd: directories.cwd, env: { ...environment },
-          detached: true, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+        child = execute(wrapped.command, wrapped.args, { cwd: directories.cwd, env: { ...environment, ...wrapped.env },
+          detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
           ...(testOnly ? { roleCliTestOnly: true } : {}) });
         pid = Number.isInteger(child.pid) && child.pid > 0 ? child.pid : null;
         emit({ type: 'process_started', phase, pid, pgid: pid });
@@ -535,12 +576,18 @@ async function createRoleModel(options = {}) {
       XDG_STATE_HOME: directories.state, TMPDIR: directories.tmp, TMP: directories.tmp, TEMP: directories.tmp,
       DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
     });
+    if (process.platform === 'win32') Object.assign(environment, { USERPROFILE: directories.home,
+      APPDATA: directories.config, LOCALAPPDATA: directories.cache,
+      HOMEDRIVE: path.parse(directories.home).root.slice(0, 2), HOMEPATH: directories.home.slice(2) });
     model = settings.provider === 'codex' ? prepareCodex(settings, directories, environment, secrets, sourceDirectories.codex) : settings.model;
+    if (settings.provider === 'codex' && process.platform !== 'darwin' && !testOnly) {
+      codexConfiguration = parse(fs.readFileSync(path.join(directories.codex, 'config.toml'), 'utf8'));
+    }
     if (settings.provider === 'claude') prepareClaude(settings, directories, environment, secrets, sourceDirectories.claude);
     for (const name of authenticationNames[settings.provider]) {
       if (environment[name]) secrets.add(environment[name]);
     }
-    invocation = testOnly ? args => ({ command: settings.command, args }) : sandboxInvocation(settings, directories, sourceDirectories);
+    invocation = testOnly ? args => ({ command: settings.command, args }) : sandboxInvocation(settings, directories, sourceDirectories, environment);
     const help = await runProcess(['--help'], '', undefined, 'preflight');
     if (settings.provider === 'codex') {
       requireHelpFlags(help, ['--config', '--sandbox', '--ask-for-approval']);
@@ -548,7 +595,8 @@ async function createRoleModel(options = {}) {
       requireHelpFlags(executionHelp, ['--skip-git-repo-check', '--ephemeral', '--json', '--model']);
     } else {
       requireHelpFlags(help, ['--print', '--output-format', '--tools', '--permission-mode', '--strict-mcp-config',
-        '--mcp-config', '--disable-slash-commands', '--setting-sources', '--no-session-persistence', '--system-prompt', '--settings', '--model']);
+        '--mcp-config', '--disable-slash-commands', '--setting-sources', '--no-session-persistence',
+        process.platform !== 'darwin' && !testOnly ? '--system-prompt-file' : '--system-prompt', '--settings', '--model']);
     }
     if (options.signal?.aborted) throw roleFailure('canceled');
     options.signal?.addEventListener('abort', abortRole, { once: true });
@@ -566,11 +614,27 @@ async function createRoleModel(options = {}) {
           Buffer.byteLength(instructions) > maximumConfigurationBytes || Buffer.byteLength(input) > 1024 * 1024) throw roleFailure('policy');
       busy = true;
       try {
+        const instructionArguments = ['--system-prompt', instructions];
+        if (settings.provider === 'claude' && process.platform !== 'darwin' && !testOnly) {
+          const instructionFile = path.join(directories.root, `instructions-${require('node:crypto').randomUUID()}.txt`);
+          writePrivateFile(instructionFile, instructions);
+          instructionArguments.splice(0, 2, '--system-prompt-file', instructionFile);
+        }
         const args = settings.provider === 'codex' ? buildCodexTextArguments([], instructions, model) :
           ['-p', '--output-format', 'json', '--tools', '', '--permission-mode', 'dontAsk', '--strict-mcp-config',
             '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands', '--setting-sources', '',
             '--no-session-persistence', '--settings', '{"disableAllHooks":true}',
-            ...(model ? [`--model=${model}`] : []), '--system-prompt', instructions];
+            ...(model ? [`--model=${model}`] : []), ...instructionArguments];
+        if (codexConfiguration) {
+          // Native command-line limits are smaller than the approved instruction limit.
+          // Rebuild only the private profile; never rewrite the user's CLI configuration.
+          const temporary = path.join(directories.codex, `config-${require('node:crypto').randomUUID()}.toml`);
+          writePrivateFile(temporary, stringify({ ...codexConfiguration, developer_instructions: instructions }));
+          fs.renameSync(temporary, path.join(directories.codex, 'config.toml'));
+          const instructionIndex = args.findIndex((argument, index) => argument === '-c' && args[index + 1]?.startsWith('developer_instructions='));
+          if (instructionIndex < 0) throw roleFailure('policy');
+          args.splice(instructionIndex, 2);
+        }
         const output = await runProcess(args, input, signal, 'model');
         let text;
         try {

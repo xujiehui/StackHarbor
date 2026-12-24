@@ -16,7 +16,9 @@ function checkedDirectory(file, create) {
   const directory = partsRoot(file);
   if (create) fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
   const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
-  if (!stat?.isDirectory() || (stat.mode & 0o077)) throw new SyntaxError('状态分片目录缺失或权限异常');
+  if (!stat?.isDirectory() || (process.platform !== 'win32' && (stat.mode & 0o077))) {
+    throw new SyntaxError('状态分片目录缺失或权限异常');
+  }
   return directory;
 }
 
@@ -76,12 +78,15 @@ function encodeState(file, state) {
     parts.queue = writePart(directory, 'queue', { tasks: base, ...settings });
     Object.defineProperty(manifest.repositories, repo, { enumerable: true, value: { ...profile, queue: parts } });
   }
-  const descriptor = fs.openSync(directory, 'r');
-  try { fs.fsyncSync(descriptor); }
-  catch (error) {
-    // Some volumes do not support fsync on directory descriptors.
-    if (!['EINVAL', 'ENOTSUP'].includes(error.code)) throw error;
-  } finally { fs.closeSync(descriptor); }
+  // Windows uses profile ACLs rather than Unix mode bits and cannot open directories for fsync.
+  if (process.platform !== 'win32') {
+    const descriptor = fs.openSync(directory, 'r');
+    try { fs.fsyncSync(descriptor); }
+    catch (error) {
+      // Some volumes do not support fsync on directory descriptors.
+      if (!['EINVAL', 'ENOTSUP'].includes(error.code)) throw error;
+    } finally { fs.closeSync(descriptor); }
+  }
   manifest.integrity = digest(JSON.stringify(manifest.repositories));
   return Buffer.from(JSON.stringify(manifest));
 }

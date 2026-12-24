@@ -3,7 +3,7 @@
 const fs = require('fs/promises');
 const os = require('os');
 const { childEnvironment } = require('./execution-policy');
-const execute = require('util').promisify(require('child_process').execFile);
+const { executeFileAsync: execute } = require('./platform-process');
 
 async function preflight({ repoPath, branch, providers = [], verifyCmd } = {}) {
   const errors = [];
@@ -32,7 +32,10 @@ async function preflight({ repoPath, branch, providers = [], verifyCmd } = {}) {
   }
 
   if (!verifyCmd?.trim()) warnings.push('未配置独立门禁，任务不能自动通过验收');
-  else {
+  else if (process.platform === 'win32') {
+    // cmd.exe has no parse-only switch. Never run a trusted gate during preflight.
+    warnings.push('Windows 门禁使用 cmd.exe，命令语法将在实际执行时检查。');
+  } else {
     try {
       await execute('/bin/sh', ['-n', '-c', verifyCmd], options);
     } catch {

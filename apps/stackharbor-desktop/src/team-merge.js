@@ -10,6 +10,7 @@ const { wrapTeamGit } = require('./team-git-policy');
 const { dependencyIds } = require('./renderer/local-shift');
 const { redactSecrets } = require('./renderer/privacy');
 const { getTeamEligibility } = require('./team-plan');
+const { terminateProcessTree } = require('./platform-process');
 
 const COMMIT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 const mergeExecution = new AsyncLocalStorage();
@@ -23,9 +24,7 @@ async function git(directory, args) {
     let forceTimer;
     let timeoutTimer;
     const signalGroup = signal => {
-      if (!child.pid) return;
-      try { process.kill(-child.pid, signal); }
-      catch { try { child.kill(signal); } catch { /* 进程已退出。 */ } }
+      terminateProcessTree(child, signal);
     };
     const cancel = () => {
       canceled = true;
@@ -34,7 +33,7 @@ async function git(directory, args) {
     };
     const child = execFile(invocation.command, invocation.args, {
       cwd: directory, encoding: 'utf8', timeout: 120000, maxBuffer: 1024 * 1024,
-      env: invocation.env, detached: true,
+      env: invocation.env, detached: process.platform !== 'win32',
     }, (error, stdout) => {
       clearTimeout(forceTimer);
       clearTimeout(timeoutTimer);
