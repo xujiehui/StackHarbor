@@ -4,6 +4,15 @@
 
 两者共享 pnpm 工作区和锁文件，但不共享执行引擎、安装包或用户数据。AgentHub 目前仍是 Wave 0 契约与 Mock，不会启动真实 Agent，也不是桌面端的运行依赖。
 
+[查看本次功能更新、升级前备份说明和验证记录](StackHarbor-Verification.md)
+
+使用完整源码包时，解压后在含本文件的目录中直接执行下列命令。再次从 GitHub 克隆会得到上游版本。
+
+```bash
+npx --yes pnpm@10.34.10 install --frozen-lockfile
+npm start
+```
+
 ## 目录与模块边界
 
 - [`apps/stackharbor-desktop`](apps/stackharbor-desktop/README.md)：StackHarbor Electron 应用，面向 macOS 12+ Intel。

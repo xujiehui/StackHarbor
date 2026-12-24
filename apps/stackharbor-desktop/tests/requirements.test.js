@@ -146,3 +146,42 @@ test('跨批次按版本汇总，失败或丢失记录受阻，单项验收不�
   context.state.tasks.pop();
   assert.equal(summary().status, '受阻');
 });
+
+test('队列清理保留跨批次交付、联合验收和失败记录，写盘失败恢复，导出不泄漏日志和凭据', () => {
+  const { context, requirement, version } = fixture();
+  context.redactReport = require('../src/renderer/privacy').redactReport;
+  context.reviewTools = require('../src/renderer/review-tools');
+  context.statusMeta = { approved: { label: '已验收' } };
+  context.enqueueRequirement(requirement, version);
+  const [first, second] = context.state.tasks;
+  Object.assign(first, { status: 'approved', shiftStartedAt: 1000, commitSha: 'C1', conclusion: '通过 token=secret-value',
+    logs: ['rawLog'], diffs: [{ file: 'index.js', lines: ['source-private'] }],
+    runs: [{ id: 'r1', status: 'failed', reason: '曾经失败', startedAt: 1 }, { id: 'r2', status: 'approved', startedAt: 2 }] });
+  Object.assign(second, { status: 'approved', shiftStartedAt: 2000, commitSha: 'C2' });
+  context.window = { confirm: () => true };
+  context.confirmRequirementReview(requirement, version, context.requirementEvidenceKey(context.state.tasks));
+  const undo = context.archiveRequirementTasks(context.project, [first]);
+  assert.equal(context.summarizeRequirement(requirement, version, [second]).status, '已验收');
+  const report = context.requirementMarkdown(requirement, version, [second], '项目');
+  for (const value of ['曾经失败', 'index.js', '队列已清理', '匹配当前结果', 'C1', 'C2']) assert.ok(report.includes(value), value);
+  assert.doesNotMatch(report + JSON.stringify(version.archivedDeliveries), /rawLog|source-private|secret-value/);
+  undo();
+  assert.equal(context.summarizeRequirement(requirement, version, [second]).status, '受阻');
+  assert.equal(Object.hasOwn(version, 'archivedDeliveries'), false);
+  context.archiveRequirementTasks(context.project, [{ ...first, status: 'queued' }]);
+  assert.equal(Object.hasOwn(version, 'archivedDeliveries'), false);
+});
+
+test('不将排队待重试的旧结论作为本次交付，必选门禁未知时阻止通过', () => {
+  const { context, requirement, version } = fixture();
+  context.reviewTools = require('../src/renderer/review-tools');
+  context.statusMeta = {};
+  context.enqueueRequirement(requirement, version);
+  const [first, second] = context.state.tasks;
+  first.conclusion = '旧的验收结论';
+  const report = context.requirementMarkdown(requirement, version, context.state.tasks, '项目');
+  assert.doesNotMatch(report, /旧的验收结论/);
+  Object.assign(first, { status: 'approved', gateResults: [{ required: true, status: 'unknown' }] });
+  second.status = 'merged';
+  assert.equal(context.summarizeRequirement(requirement, version, context.state.tasks).status, '受阻');
+});

@@ -279,6 +279,14 @@ function registerIpc() {
       return response === 1 && !unavailable();
     })).finally(() => { conversationPending = false; });
   });
+  ipcMain.handle('nightshift:read-external', (event, request) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame ||
+        app.isQuitting || restoring || latestShift || confirmingShift || pendingOperations.size) throw new Error('请等待当前操作结束后再读取。');
+    return trackOperation(() => require('./external-reader').readExternal(request, async options => {
+      const { response } = await dialog.showMessageBox(mainWindow, options);
+      return response === 1 && !app.isQuitting && !restoring && !latestShift && !confirmingShift;
+    }));
+  });
   ipcMain.handle('nightshift:preview-merge', (_event, ...args) => previewMerge(...args));
   ipcMain.handle('nightshift:reports', (_event, repoPath) => historyStore.listReports(engine.userDataDir, repoPath));
   ipcMain.handle('nightshift:update-reports', (_event, repoPath, options) => historyStore.updateReports(engine.userDataDir, repoPath, options));

@@ -82,7 +82,7 @@ const reviewTools = (() => {
         }
         clean.visual = { summary: redact(summary), screenshots: [...screenshots] };
       }
-      for (const field of ['files', 'attempt']) {
+      for (const field of ['files', 'attempt', 'durationMs']) {
         if (Number.isFinite(row[field]) && row[field] >= 0) clean[field] = row[field];
       }
       for (const field of ['returned', 'selfHealed', 'firstPass']) {
@@ -112,13 +112,28 @@ const reviewTools = (() => {
   function createReport({ tasks, shiftStartedAt }, project, statusMeta) {
     if (!Number.isFinite(shiftStartedAt)) return null;
     const rows = tasks.filter(task => task.shiftStartedAt === shiftStartedAt).map(task => {
+      const records = (task.runs || []).filter(run => run.shiftStartedAt === shiftStartedAt);
+      const timed = records.length && records.every(run => Number.isFinite(run.startedAt) &&
+        Number.isFinite(run.finishedAt) && run.finishedAt >= run.startedAt);
+      const durationMs = timed ? records.reduce((sum, run) => sum + run.finishedAt - run.startedAt, 0) : undefined;
+      const seconds = Math.floor(durationMs / 1000);
+      const duration = timed ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : task.duration;
+      const attempts = records.filter(run => !run.verifyOnly && run.finishedAt != null);
+      const first = attempts[0];
+      const repairs = attempts.filter(run => run.autoRepair === true);
+      const firstPass = first ? first.status === 'ready_for_review' : task.firstPass;
+      const selfHealed = repairs.length ? repairs.some(run => run.status === 'ready_for_review') :
+        records.length ? undefined : task.selfHealed;
+      const category = task.category || task.template || (task.teamMerge ? '团队集成' : task.roleId ? '角色任务' :
+        task.requirementId ? '需求任务' : task.conversationId ? '对话任务' : records.length ? '普通任务' : undefined);
       const reviews = task.reviewResults || [];
       const changes = task.diffs?.map(diff => `${diff.file} +${diff.adds} -${diff.dels}\n` + (diff.protectedHit
         ? '红线拦截，内容隐藏' : (diff.lines || []).map(line => line.s).join('\n'))).join('\n');
       const text = value => Array.isArray(value) ? value.filter(item => typeof item === 'string').join('\n') : value;
       return { id: task.id, title: task.title, provider: task.provider, reason: task.reason,
-        model: task.model, category: task.category || task.template, statusCode: task.status, attempt: task.attempt,
-        firstPass: task.firstPass, selfHealed: task.selfHealed, returned: task.returned ?? (task.feedback ? true : undefined),
+        model: task.model, category, statusCode: task.status, attempt: task.attempt,
+        firstPass, selfHealed, returned: task.reviewReturn?.shiftStartedAt === shiftStartedAt ? true :
+          matches(task, 'accepted') || task.status === 'discarded' ? false : records.length ? undefined : task.returned,
         failureKind: task.failureKind, prompt: task.prompt, plan: text(task.plan || task.plannedFiles), changes,
         criteria: text(task.acceptanceCriteria), stages: [...(task.gateResults || []).map(stage => `${stage.name}: ${stage.status}`),
           ...reviews.map(review => `交叉审查 ${review.model}: ${review.status}`)].join('；'),
@@ -130,7 +145,7 @@ const reviewTools = (() => {
         commitSha: task.commitSha, baseSha: task.worktree?.baseSha || task.runs?.at(-1)?.baseSha,
         codeSourceIds: task.codeSourceIds, teamCheckpoint: task.teamCheckpoint,
         collaborationId: task.collaborationId, parentTaskId: task.parentTaskId, stepId: task.stepId,
-        duration: task.duration, files: task.diffs?.length, worktree: task.worktree?.branchName };
+        duration, durationMs, files: task.diffs?.length, worktree: task.worktree?.branchName };
     });
     const counts = new Map();
     for (const row of rows) counts.set(row.status, (counts.get(row.status) || 0) + 1);
@@ -145,7 +160,7 @@ const reviewTools = (() => {
       `${new Date(report.shiftStartedAt).toLocaleString()} 至 ${new Date(report.finishedAt).toLocaleString()}`, '', escape(report.summary), ''];
     for (const row of report.rows) {
       lines.push(`- ${escape(row.id)} ${escape(row.title)} · ${escape(row.provider)} · ${escape(row.status)}`);
-      if (row.duration) lines.push(`  - 最近一次耗时：${escape(row.duration)} · 变更文件：${row.files ?? '未知'}`);
+      if (row.duration) lines.push(`  - ${row.durationMs == null ? '最近一次耗时' : '批次执行耗时'}：${escape(row.duration)} · 变更文件：${row.files ?? '未知'}`);
       if (row.worktree) lines.push(`  - 保留的 Worktree：${escape(row.worktree)}`);
       if (row.reason) lines.push(`  - 原因：${escape(row.reason)}`);
       if (row.commitSha) lines.push(`  - 已验证提交：${row.commitSha} · 起点：${row.baseSha || '未记录'}`);
@@ -170,7 +185,7 @@ const reviewTools = (() => {
     return lines.join('\n') + '\n';
   }
 
-  return { templates, matches, nextPending, createReport, snapshot, markdown };
+  return { redact, templates, matches, nextPending, createReport, snapshot, markdown };
 })();
 
 if (typeof module !== 'undefined') module.exports = reviewTools;

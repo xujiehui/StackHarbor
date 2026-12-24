@@ -146,7 +146,7 @@ async function exercise(repoPath) {
     delay = Math.max(5, Math.ceil((duration - (performance.now() - started)) / remainingBatches));
     const running = batch.map(task => run(task));
     if (!offset) {
-      running.push(assert.rejects(run(batch[0]), /重复派单/), assert.rejects(run(probe), /并发上限/));
+      running.push(assert.rejects(run(batch[0]), /重复分发任务/), assert.rejects(run(probe), /并发上限/));
       probe.status = 'queued';
     }
     await Promise.all(running);

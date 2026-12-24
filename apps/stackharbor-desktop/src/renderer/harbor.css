@@ -576,3 +576,11 @@ dialog::backdrop { background: #03080d99; backdrop-filter: blur(3px); }
 @media (prefers-reduced-motion: reduce) {
   body *, body *::before, body *::after { animation: none !important; transition: none !important; }
 }
+
+.workflow-node { padding: 12px; display: grid; gap: 10px; border: 1px solid var(--stroke); border-radius: 12px; background: var(--high); }
+.workflow-row, .workflow-parents, .workflow-parents label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.workflow-row [draggable] { cursor: grab; }
+.workflow-row > input, .workflow-row > select { min-width: min(100%, 160px); flex: 1; }
+.workflow-parents { gap: 14px; color: var(--mut); font-size: 12px; }
+.workflow-parents label { color: var(--body); cursor: pointer; }
+.workflow-parents input { accent-color: var(--a); }

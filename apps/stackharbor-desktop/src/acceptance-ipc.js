@@ -21,7 +21,13 @@ function registerAcceptance(engine, getWindow, busy, trackOperation) {
   ipcMain.handle('nightshift:conclusion', (_event, repoPath, taskId, text) => {
     if (busy() || typeof text !== 'string' || text.length > 8000) throw new Error('请在批次结束后填写有效结论');
     const task = findTask(repoPath, taskId);
-    return updateEvidence(engine.userDataDir, repoPath, task.shiftStartedAt, taskId, { conclusion: redactSecrets(text), statusCode: task.status });
+    const returned = task.status === 'queued' && task.reviewReturn?.shiftStartedAt === task.shiftStartedAt;
+    const runId = task.runs?.filter(run => run.shiftStartedAt === task.shiftStartedAt).at(-1)?.id;
+    if (returned && task.reviewReturn.runId !== runId) throw new Error('打回与执行记录不匹配。');
+    const decision = ['approved', 'merged', 'published', 'discarded'].includes(task.status);
+    const patch = { conclusion: redactSecrets(text) };
+    if (returned || decision) patch.statusCode = returned ? 'returned' : task.status;
+    return updateEvidence(engine.userDataDir, repoPath, task.shiftStartedAt, taskId, patch, runId);
   });
   ipcMain.handle('nightshift:export-evidence', async (_event, repoPath, timestamp) => {
     const choice = await dialog.showOpenDialog(getWindow(), { title: '选择证据包保存目录（截图可能含敏感信息）', properties: ['openDirectory', 'createDirectory'] });

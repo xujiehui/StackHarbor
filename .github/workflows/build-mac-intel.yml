@@ -18,6 +18,14 @@ jobs:
         run: npx --yes pnpm@10.34.10 install --frozen-lockfile
       - name: Run engine tests
         run: npm run test:desktop
+      - name: Run desktop smoke tests with temporary projects and fixture CLIs
+        working-directory: apps/stackharbor-desktop
+        timeout-minutes: 12
+        run: |
+          npm run test:ui
+          npm run test:chat-ui
+          npm run test:task-cleanup
+          npm run test:electron
       - name: Build macOS Intel x64 DMG & ZIP
         run: npm run dist:mac-intel
       - name: Upload DMG artifact

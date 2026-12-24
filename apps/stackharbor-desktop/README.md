@@ -2,6 +2,8 @@
 
 **StackHarbor（归栈）** 是面向 **Intel Mac (x86_64)**、最低系统要求 **macOS 12.0 Monterey** 的原生研发工作台。
 
+[桌面功能更新、数据格式与回归记录](../../StackHarbor-Verification.md)
+
 ## 开发资料与目录
 
 - `src/`：主进程、执行引擎与渲染页面；`tests/`：自动回归与独立冒烟测试。
@@ -18,7 +20,7 @@ Electron v44+ 已移除对 macOS 12 (Monterey) 的支持。本项目明确锁定
 - **原生防休眠锁**：自动调用 macOS 系统内置 `caffeinate -dims`
 - **顶部菜单栏托盘 & 原生通知**：关闭窗口后后台继续运行，红线触发或批次结束时发送系统通知
 - **本地 Git 仓库选择器**：桌面版默认进入真实模式；通过左侧项目选择器或工作台「选择本地仓库」打开项目，之后会恢复上次选择的本地仓库。首次启动不再注入演示项目或示例任务，可从左侧「使用引导」查看完整流程。
-- **本地持久化**：状态与执行队列自动保存至 `~/Library/Application Support/NightShift/nightshift-state.json`，沿用历史目录，更名不会迁移数据。
+- **本地持久化**：状态索引保存到 `~/Library/Application Support/NightShift/nightshift-state.json`。新版还需同目录的 `nightshift-state.json.parts/` 和备份。请在退出应用后备份整个 NightShift 目录。
 - **应用主题**：通过顶栏调色板图标或「更多工具 → 外观主题」切换主题。深色有归栈夜翠（默认）、墨夜琥珀、深海冰青、暮光藤紫；浅色有云白钴蓝、青瓷松绿、杏仁陶橙。主题即时生效，重新打开应用时会自动恢复。
 
 ## 执行真实任务

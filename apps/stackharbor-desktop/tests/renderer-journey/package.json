@@ -1,0 +1,10 @@
+{
+  "name": "stackharbor-renderer-journey",
+  "private": true,
+  "scripts": {
+    "test": "node journey.cjs"
+  },
+  "dependencies": {
+    "jsdom": "26.1.0"
+  }
+}

@@ -91,3 +91,39 @@ test('未实际派单不产生运行记录', async context => {
   assert.deepEqual(task.runs, []);
   assertNoCostFields(latest, task);
 });
+
+test('历史效率只认本批真实自动修复，打回空意见仍被记录，切换模型的反馈不会算作人工打回', async context => {
+  const { directory, latest, task } = await execute(context, { feedback: '备用模型指令', category: '修复缺陷' }, (input, emit) => {
+    emit('agent_started', { attempt: 1 });
+    emit('agent_started', { attempt: 2 });
+    return { status: 'pr_ready', attempt: 2, verifyPassed: true };
+  });
+  const [row] = latest.lastShiftReport.rows;
+  assert.equal(row.firstPass, false);
+  assert.equal(row.selfHealed, true);
+  assert.equal(row.returned, undefined);
+  assert.equal(row.category, '修复缺陷');
+  assert.equal(row.durationMs, task.runs.reduce((ms, run) => ms + run.finishedAt - run.startedAt, 0));
+  const decide = id => updateEvidence(directory, '/repo', latest.shiftStartedAt, task.id, { statusCode: 'returned', conclusion: '验收打回：重新运行' }, id);
+  assert.throws(() => decide('stale'), /轮次/);
+  const result = decide(row.runId);
+  assert.equal(result.rows[0].returned, true);
+  assert.equal(result.rows[0].status, '已打回');
+  assert.match(result.summary, /已打回 1/);
+  assert.doesNotMatch(result.summary, /全绿待验收/);
+  const history = require('../src/renderer/history');
+  const stats = history.statistics(history.filter([result], {}), '任务类别').get('修复缺陷');
+  assert.deepEqual(stats.selfHealed, [1, 1]);
+  assert.deepEqual(stats.returned, [1, 1]);
+  assert.deepEqual(stats.accepted, [0, 0]);
+});
+test('不把上一轮、人工重跑和仅门禁验证计入本批自愈', async context => {
+  const prior = { id: 'old', shiftStartedAt: 1, autoRepair: true, startedAt: 1, finishedAt: 60001 };
+  const { latest } = await execute(context, { attempt: 4, feedback: '上批打回', reviewReturn: { shiftStartedAt: 1 }, runs: [prior] },
+    () => ({ status: 'pr_ready', attempt: 5 }));
+  const [row] = latest.lastShiftReport.rows;
+  assert.equal(row.returned, undefined);
+  assert.equal(row.selfHealed, undefined);
+  assert.equal(row.firstPass, true);
+  assert.ok(row.durationMs < 60000);
+});

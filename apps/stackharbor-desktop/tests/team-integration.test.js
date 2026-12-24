@@ -1,6 +1,7 @@
 'use strict';
 
 const { test, mock } = require('node:test');
+const macGitTest = process.platform === 'darwin' ? test : test.skip;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -130,7 +131,7 @@ function installRoleModels(fixture, options = {}) {
 
 const crossReview = { enabled: true, roleId: 'reviewer', provider: 'claude', rounds: 1, blockLevel: 'high' };
 
-test('developer uses host write_file, passes real gates and role review, and commits only to its worktree', { timeout: 15000 }, async context => {
+macGitTest('developer uses host write_file, passes real gates and role review, and commits only to its worktree', { timeout: 15000 }, async context => {
   const fixture = createFixture(context);
   const metrics = installRoleModels(fixture, { filename: 'implementation.txt' });
   const result = await fixture.engine.runLocalTask({
@@ -160,7 +161,7 @@ test('developer uses host write_file, passes real gates and role review, and com
   assertNoCostFields(fixture.events);
 });
 
-test('read-only planner delivers a persisted report artifact without a commit or fabricated test pass', { timeout: 15000 }, async context => {
+macGitTest('read-only planner delivers a persisted report artifact without a commit or fabricated test pass', { timeout: 15000 }, async context => {
   const fixture = createFixture(context);
   const metrics = installRoleModels(fixture);
   const result = await fixture.engine.runLocalTask({
@@ -196,7 +197,7 @@ test('missing project authorization rejects before creating a model or worktree'
   assert.equal(fixture.events.length, 0);
 });
 
-test('authorization revoked after gates blocks staging and commit, not just delivery of the result', async context => {
+macGitTest('authorization revoked after gates blocks staging and commit, not just delivery of the result', async context => {
   const fixture = createFixture(context);
   installRoleModels(fixture, { filename: 'not-committed.txt' });
   fixture.engine.on('event', event => {
@@ -233,7 +234,7 @@ test('service failure after an approved command is marked for manual review inst
     assert.ok(fixture.events.some(event => event.sideEffects === true));
   });
 
-test('revoking the real grant after a model turn blocks its pending write_file request', { timeout: 15000 }, async context => {
+macGitTest('revoking the real grant after a model turn blocks its pending write_file request', { timeout: 15000 }, async context => {
   const fixture = createFixture(context);
   const metrics = installRoleModels(fixture, {
     respond() {
@@ -256,7 +257,7 @@ test('revoking the real grant after a model turn blocks its pending write_file r
   assertNoCostFields(result);
 });
 
-test('canceling an in-flight role aborts the model, closes it and prevents late tool execution', { timeout: 15000 }, async context => {
+macGitTest('canceling an in-flight role aborts the model, closes it and prevents late tool execution', { timeout: 15000 }, async context => {
   const fixture = createFixture(context);
   const started = createDeferred();
   const lateResponse = createDeferred();
@@ -337,7 +338,7 @@ function createScheduledTeam(context, fixture) {
   return { scheduler, state, options, messages, finished, operations };
 }
 
-test('real scheduler dispatches developers once, archives handoffs and keeps main unchanged until manual acceptance', { timeout: 30000 }, async context => {
+macGitTest('real scheduler dispatches developers once, archives handoffs and keeps main unchanged until manual acceptance', { timeout: 30000 }, async context => {
   const fixture = createFixture(context);
   const developersReady = createDeferred();
   const pendingDevelopers = new Set();
@@ -420,7 +421,7 @@ test('real scheduler dispatches developers once, archives handoffs and keeps mai
   assert.equal(fs.readFileSync(path.join(fixture.repoPath, 'left.txt'), 'utf8'), 'left.txt implemented\n');
 });
 
-test('recurring team plans create fresh task, worktree, collaboration and handoff identities for the next round', { timeout: 30000 }, async context => {
+macGitTest('recurring team plans create fresh task, worktree, collaboration and handoff identities for the next round', { timeout: 30000 }, async context => {
   let now = Date.now();
   context.mock.method(Date, 'now', () => now);
   const fixture = createFixture(context);

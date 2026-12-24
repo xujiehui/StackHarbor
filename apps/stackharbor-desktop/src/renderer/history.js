@@ -36,25 +36,28 @@ const shiftHistory = (() => {
     const query = criteria.query?.trim().toLowerCase();
     return reports.flatMap(report => {
       if ((criteria.archive === '已归档' && !report.archived) || (criteria.archive === '未归档' && report.archived)
-          || (criteria.date && day(report) !== criteria.date) || (criteria.project && report.project !== criteria.project)) return [];
+          || (criteria.date && day(report) !== criteria.date) || (criteria.project && (report.projectKey || report.project) !== criteria.project)) return [];
       const matchesReport = !query || `${report.project} ${report.summary}`.toLowerCase().includes(query);
       const rows = report.rows.filter(row => (!criteria.model || model(row) === criteria.model)
-        && (!criteria.status || row.status === criteria.status)
+        && (!criteria.status || row.status === criteria.status) && (!criteria.category || row.category === criteria.category)
         && (matchesReport || Object.values(row).join(' ').toLowerCase().includes(query)));
-      return rows.length || (!report.rows.length && matchesReport && !criteria.model && !criteria.status) ? [{ report, rows }] : [];
+      return rows.length || (!report.rows.length && matchesReport && !criteria.model && !criteria.status && !criteria.category) ? [{ report, rows }] : [];
     });
   }
 
   function statistics(matches, dimension) {
     const groups = new Map();
     for (const { report, rows } of matches) for (const row of rows) {
-      const key = ({ 按日: day(report), 按月: day(report).slice(0, 7), 项目: report.project, 模型: model(row), 任务类别: row.category })[dimension] || '未知';
+      const key = ({ 按日: day(report), 按月: day(report).slice(0, 7), 项目: report.projectKey || report.project, 模型: model(row), 任务类别: row.category })[dimension] || '未知';
       if (!groups.has(key)) groups.set(key, { count: 0, seconds: 0, timed: 0,
         firstPass: [0, 0], selfHealed: [0, 0], returned: [0, 0], accepted: [0, 0], failures: new Map() });
       const group = groups.get(key);
       group.count++;
       const duration = /^(\d+)m\s*(\d+)s$/.exec(row.duration);
-      if (duration) {
+      if (Number.isFinite(row.durationMs) && row.durationMs >= 0) {
+        group.seconds += row.durationMs / 1000;
+        group.timed++;
+      } else if (duration) {
         group.seconds += Number(duration[1]) * 60 + Number(duration[2]);
         group.timed++;
       }
@@ -62,7 +65,7 @@ const shiftHistory = (() => {
       if (cause) group.failures.set(cause, (group.failures.get(cause) || 0) + 1);
       const accepted = ['approved', 'merged', 'published'].includes(row.statusCode);
       const passed = accepted || row.statusCode === 'ready_for_review';
-      const firstPass = row.firstPass ?? (row.attempt > 0 && (passed || row.test === 'fail') ? row.attempt === 1 && passed : undefined);
+      const firstPass = row.firstPass ?? (row.durationMs == null && row.attempt > 0 && (passed || row.test === 'fail') ? row.attempt === 1 && passed : undefined);
       for (const [field, value] of Object.entries({ firstPass, selfHealed: row.selfHealed, returned: row.returned,
         accepted: accepted || row.statusCode === 'discarded' ? accepted : undefined })) {
         if (typeof value !== 'boolean') continue;
@@ -117,18 +120,55 @@ async function showShiftHistory() {
     else input.type = type;
     return input;
   }
+  const scope = field('范围', ['当前仓库', '全部仓库统计']);
+  let allProjects = null;
   const rows = reports.flatMap(report => report.rows);
   const filters = { date: field('日期', null, 'date'), project: field('项目', ['', ...reports.map(report => report.project)]),
     model: field('模型', ['', ...rows.map(shiftHistory.model)]), status: field('状态', ['', ...rows.map(row => row.status).filter(Boolean)]),
+    category: field('类别', ['', ...rows.map(row => row.category).filter(Boolean)]),
     archive: field('归档', ['未归档', '已归档', '']), query: field('全文检索', null, 'search') };
   const dimension = field('统计', ['按日', '按月', '项目', '模型', '任务类别']);
+  function refreshOptions(source) {
+    const allRows = source.flatMap(report => report.rows);
+    const options = { project: source.map(report => report.projectKey || report.project), model: allRows.map(shiftHistory.model),
+      category: allRows.map(row => row.category), status: allRows.map(row => row.status) };
+    for (const [key, values] of Object.entries(options)) {
+      filters[key].replaceChildren();
+      for (const value of new Set(['', ...values.filter(Boolean)])) add(filters[key], 'option', value || '全部').value = value;
+    }
+  }
+  scope.onchange = async () => {
+    scope.disabled = true;
+    try {
+      if (scope.selectedIndex) {
+        const paths = Object.keys(repositories);
+        const combined = [];
+        for (const path of paths) {
+          const batch = path === repoPath ? reports : await desktop.listReports(path);
+          if (!modal.isConnected || activeRepo?.repoPath !== repoPath) return;
+          combined.push(...batch.map(report => ({ ...report, projectKey: path })));
+        }
+        allProjects = combined;
+        dimension.value = '项目';
+      } else allProjects = null;
+    } catch (error) {
+      scope.selectedIndex = 0;
+      allProjects = null;
+      showToast(redactSecrets(error.message), 'amber');
+    } finally {
+      scope.disabled = false;
+      refreshOptions(allProjects || reports);
+      render();
+    }
+  };
   button(controls, '应用筛选与统计', render);
   controls.onkeydown = event => { if (event.key === 'Enter' && event.target.tagName === 'INPUT') render(); };
   const retention = field('保留天数', null, 'number');
   retention.min = '1';
   retention.max = '36500';
   retention.value = '90';
-  button(controls, '清理过期报告', () => {
+  const purge = button(controls, '清理过期报告', () => {
+    if (allProjects || scope.disabled) return;
     const retentionDays = retention.valueAsNumber;
     if (!retentionDays || !retention.checkValidity()) return showToast('请输入 1 至 36500 的整数', 'amber');
     update({ retentionDays }, `永久删除本仓库全部超过 ${retentionDays} 天的未归档报告？不受筛选条件限制。`);
@@ -163,13 +203,18 @@ async function showShiftHistory() {
   function render() {
     result.replaceChildren();
     const criteria = Object.fromEntries(Object.entries(filters).map(([name, input]) => [name, input.value]));
-    const matches = shiftHistory.filter(reports, criteria);
-    add(result, 'p', `${matches.length} 个批次 · 按批次快照统计，耗时仅含最近一次执行；各比率仅计有记录的样本，最终验收仅计已验收或已丢弃。`);
+    purge.disabled = retention.disabled = Boolean(allProjects);
+    const matches = shiftHistory.filter(allProjects || reports, criteria);
+    add(result, 'p', `${matches.length} 个批次 · 累计各轮执行时间，不含排队。自愈只统计实际自动修复，打回只统计已有决定的批次，最终验收只统计已验收或丢弃的任务。`);
     for (const [name, group] of shiftHistory.statistics(matches, dimension.value)) {
       const panel = add(result, 'div', '', 'rounded-lg border border-slate-700 p-3');
-      add(panel, 'strong', `${name} · ${group.count} 单 · 耗时 ${group.timed ? `${group.seconds} 秒（${group.timed} 单）` : '未知'}`);
+      add(panel, 'strong', `${name} · ${group.count} 单 · 耗时 ${group.timed ? `${Number(group.seconds.toFixed(3))} 秒（${group.timed} 单）` : '未知'}`);
       add(panel, 'p', `首次通过 ${rate(group.firstPass)} · 自愈 ${rate(group.selfHealed)} · 打回 ${rate(group.returned)} · 最终验收 ${rate(group.accepted)}`);
       add(panel, 'p', '失败分析：' + (Array.from(group.failures, ([cause, count]) => `${cause} ${count}`).join(' · ') || '无失败记录'));
+    }
+    if (allProjects) {
+      add(result, 'p', '全部仓库仅展示汇总。切回当前仓库可查看证据、归档和重新建单。');
+      return;
     }
     for (const { report, rows } of matches) {
       const section = add(result, 'details', '', 'rounded-lg border border-slate-700 p-3 space-y-2');

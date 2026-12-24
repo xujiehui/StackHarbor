@@ -1,6 +1,8 @@
 'use strict';
 
 const test = require('node:test');
+// These integration cases exercise the actual sandbox-exec wrapper, including host Git hooks.
+const macGitTest = process.platform === 'darwin' ? test : test.skip;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,7 +52,7 @@ function makeRepository(context) {
   return { directory, repoPath, engine, git, baseSha, createSource, options };
 }
 
-test('independent source branches merge only into an isolated managed branch and preserve host hooks', async context => {
+macGitTest('independent source branches merge only into an isolated managed branch and preserve host hooks', async context => {
   const { directory, repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
   const left = createSource('left', 'left.txt', 'left\n');
   const right = createSource('right', 'right.txt', 'right\n');
@@ -104,7 +106,7 @@ test('independent source branches merge only into an isolated managed branch and
   assert.match(result.summary, /Review complete/);
 });
 
-test('merge conflicts preserve MERGE_HEAD, unmerged paths and all original branches', async context => {
+macGitTest('merge conflicts preserve MERGE_HEAD, unmerged paths and all original branches', async context => {
   const { repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
   const left = createSource('left', 'shared.txt', 'left\n');
   const right = createSource('right', 'shared.txt', 'right\n');
@@ -124,7 +126,7 @@ test('merge conflicts preserve MERGE_HEAD, unmerged paths and all original branc
   assert.equal(checkpoints.at(-1).phase, 'conflict');
 });
 
-test('Git hooks cannot write the original checkout, other refs or an external sentinel', async context => {
+macGitTest('Git hooks cannot write the original checkout, other refs or an external sentinel', async context => {
   for (const targetKind of ['checkout', 'other-ref', 'sentinel']) {
     const { directory, repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
     const source = createSource('code', 'code.txt', 'code\n');
@@ -149,7 +151,7 @@ test('Git hooks cannot write the original checkout, other refs or an external se
   }
 });
 
-test('Git hooks cannot modify, unlink, replace or hard-link an existing loose object', async context => {
+macGitTest('Git hooks cannot modify, unlink, replace or hard-link an existing loose object', async context => {
   for (const operation of ['write', 'unlink', 'replace', 'link']) {
     const { directory, repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
     const source = createSource('code', 'code.txt', 'code\n');
@@ -177,7 +179,7 @@ test('Git hooks cannot modify, unlink, replace or hard-link an existing loose ob
   }
 });
 
-test('custom merge drivers inherit write isolation and leave their conflict intact', async context => {
+macGitTest('custom merge drivers inherit write isolation and leave their conflict intact', async context => {
   const { directory, repoPath, engine, git, createSource, options } = makeRepository(context);
   fs.writeFileSync(path.join(repoPath, '.gitattributes'), 'shared.txt merge=hostile\n');
   git('add', '.gitattributes');
@@ -201,7 +203,7 @@ test('custom merge drivers inherit write isolation and leave their conflict inta
   assert.equal(fs.readFileSync(path.join(repoPath, 'shared.txt'), 'utf8'), 'base\n');
 });
 
-test('worktree creation hooks cannot change host Git metadata and preserve the failed worktree', async context => {
+macGitTest('worktree creation hooks cannot change host Git metadata and preserve the failed worktree', async context => {
   const { directory, repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
   const source = createSource('code', 'code.txt', 'code\n');
   fs.writeFileSync(path.join(repoPath, '.git', 'ORIG_HEAD'), `${baseSha}\n`);
@@ -224,7 +226,7 @@ test('worktree creation hooks cannot change host Git metadata and preserve the f
   assert.equal(git('rev-parse', 'main'), baseSha);
 });
 
-test('read-only source inspection also isolates external diff programs', context => {
+macGitTest('read-only source inspection also isolates external diff programs', context => {
   const { directory, repoPath, git, baseSha, createSource } = makeRepository(context);
   const source = createSource('code', 'code.txt', 'code\n');
   const sourceFile = path.join(source.worktree.worktreePath, 'code.txt');
@@ -236,7 +238,7 @@ test('read-only source inspection also isolates external diff programs', context
   assert.equal(git('rev-parse', 'main'), baseSha);
 });
 
-test('the wrapper supports isolated role add/write-tree/commit and rejects malformed ownership or hook bypass', context => {
+macGitTest('the wrapper supports isolated role add/write-tree/commit and rejects malformed ownership or hook bypass', context => {
   const { directory, repoPath, engine, git, baseSha } = makeRepository(context);
   const slug = `task-${randomUUID()}`;
   const branch = `nightshift/${slug}`;
@@ -267,7 +269,7 @@ test('the wrapper supports isolated role add/write-tree/commit and rejects malfo
   assert.equal(fs.readFileSync(path.join(directory, 'repo', 'shared.txt'), 'utf8'), 'base\n');
 });
 
-test('persistence failures stop before creation or merge and retain a staged merge when commit is not authorized', async context => {
+macGitTest('persistence failures stop before creation or merge and retain a staged merge when commit is not authorized', async context => {
   const { repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
   const source = createSource('code', 'code.txt', 'code\n');
   const originalWorktrees = git('worktree', 'list', '--porcelain');
@@ -299,7 +301,7 @@ test('persistence failures stop before creation or merge and retain a staged mer
   assert.equal(git('rev-parse', 'main'), baseSha);
 });
 
-test('unverified, protected, dirty or cleaned code sources cannot reach a merge worktree', async context => {
+macGitTest('unverified, protected, dirty or cleaned code sources cannot reach a merge worktree', async context => {
   const { repoPath, engine, git, createSource, options } = makeRepository(context);
   const source = createSource('code', 'secrets.env', 'protected\n');
   const originalWorktrees = git('worktree', 'list', '--porcelain');
@@ -313,7 +315,7 @@ test('unverified, protected, dirty or cleaned code sources cannot reach a merge 
   assert.equal(git('worktree', 'list', '--porcelain'), originalWorktrees);
 });
 
-test('destination branch drift is rejected before any merge or commit can touch the target', async context => {
+macGitTest('destination branch drift is rejected before any merge or commit can touch the target', async context => {
   const { repoPath, engine, git, baseSha, createSource, options } = makeRepository(context);
   const source = createSource('code', 'code.txt', 'code\n');
   for (const phase of ['before_merge', 'before_commit']) {
@@ -329,7 +331,7 @@ test('destination branch drift is rejected before any merge or commit can touch 
   }
 });
 
-test('the worktree-check fallback also enforces protected paths', async context => {
+macGitTest('the worktree-check fallback also enforces protected paths', async context => {
   const { repoPath, engine, createSource, options } = makeRepository(context);
   const source = createSource('code', 'protected.txt', 'protected\n');
   engine.confirmReview = undefined;
@@ -347,7 +349,7 @@ test('persisted ownership and dependency authorization reject swapped or unrelat
   await assert.rejects(mergeTeamResults(engine, repoPath, [{ ...source, collaborationId: 'another-collaboration' }], options), /persisted owner/);
 });
 
-test('canceled team Git dispatch reports its process group and does not create or replay an integration worktree', async context => {
+macGitTest('canceled team Git dispatch reports its process group and does not create or replay an integration worktree', async context => {
   const { repoPath, engine, git, createSource, options } = makeRepository(context);
   const source = createSource('code', 'code.txt', 'code\n');
   const controller = new AbortController();
@@ -379,7 +381,7 @@ test('report-only aggregation produces evidence without a worktree or fake commi
   assert.equal(result.artifactInputs[0].artifactId, 'artifact-id');
 });
 
-test('an explicit base must be a full commit and an ancestor of all verified sources', async context => {
+macGitTest('an explicit base must be a full commit and an ancestor of all verified sources', async context => {
   const { repoPath, engine, git, createSource, options } = makeRepository(context);
   const left = createSource('left', 'left.txt', 'left\n');
   const right = createSource('right', 'right.txt', 'right\n');
@@ -387,4 +389,8 @@ test('an explicit base must be a full commit and an ancestor of all verified sou
   await assert.rejects(mergeTeamResults(engine, repoPath, [left, right], { ...options, baseRef: 'main' }), /full commit SHA/);
   await assert.rejects(mergeTeamResults(engine, repoPath, [left, right], { ...options, baseRef: left.commitSha }), /ancestor/);
   assert.equal(git('worktree', 'list', '--porcelain'), originalWorktrees);
+});
+
+test('team Git refuses to execute without macOS isolation', { skip: process.platform === 'darwin' }, () => {
+  assert.throws(() => wrapTeamGit(process.cwd(), ['status']), /requires macOS sandbox-exec/);
 });

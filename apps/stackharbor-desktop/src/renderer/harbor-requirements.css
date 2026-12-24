@@ -227,3 +227,12 @@
   .harbor-requirement-dialog { width: calc(100% - 18px); max-height: 94dvh; padding: 16px; }
   .harbor-requirement-dialog-title { font-size: 16px; }
 }
+
+.harbor-external { padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--high); }
+.harbor-external summary { color: var(--a); font-weight: 600; cursor: pointer; }
+.harbor-external-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 15px; }
+.harbor-external-fields label { min-width: 0; margin: 0; }
+.harbor-external-fields label:nth-child(3) { grid-column: 1 / -1; }
+.harbor-external-fields input { min-width: 0; max-width: 100%; font-size: 12px; }
+.harbor-external .harbor-requirement-button { margin: 6px 8px 0 0; }
+.harbor-external [hidden] { display: none; }

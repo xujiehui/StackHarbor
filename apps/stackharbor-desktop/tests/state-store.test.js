@@ -46,9 +46,13 @@ test('three previous versions, newest first, with private permissions and undoab
     assert.deepEqual(loadState(`${file}.bak${index}`), snapshot(5 - index));
   }
   const directory = path.dirname(file);
-  assert.equal(fs.readdirSync(directory).length, 4);
+  assert.equal(fs.readdirSync(directory).length, 5);
   for (const name of fs.readdirSync(directory)) {
-    assert.equal(fs.statSync(path.join(directory, name)).mode & 0o777, 0o600);
+    const isParts = name === 'state.json.parts';
+    assert.equal(fs.statSync(path.join(directory, name)).mode & 0o777, isParts ? 0o700 : 0o600);
+    if (isParts) for (const part of fs.readdirSync(file + '.parts')) {
+      assert.equal(fs.statSync(path.join(file + '.parts', part)).mode & 0o777, 0o600);
+    }
   }
   assert.deepEqual(restoreBackup(file, 3), snapshot(2));
   assert.deepEqual(loadState(file), snapshot(2));
@@ -102,4 +106,74 @@ test('damaged backup is unavailable and does not displace an older valid one', c
   assert.equal(saveState(file, snapshot(5)).ok, true);
   assert.equal(listBackups(file).length, 3);
   assert.deepEqual(restoreBackup(file, 3), snapshot(1));
+});
+
+test('旧版迁移后日志、差异、执行记录、报告分开保存，重复数据复用且三代备份可回退', context => {
+  const file = temporaryState(context);
+  const old = snapshot(0);
+  fs.writeFileSync(file, JSON.stringify(old));
+  const revision = i => {
+    const value = snapshot(i);
+    const queue = value.repositories['/project'].queue;
+    Object.assign(queue.tasks[0], { logs: ['log-only'], diffs: [{ file: 'diff-only' }], runs: [{ id: 'run-only' }] });
+    queue.lastShiftReport = { summary: 'report-only' };
+    return value;
+  };
+  assert.equal(saveState(file, revision(1)).ok, true);
+  assert.deepEqual(loadState(file + '.bak1'), old);
+  const manifest = fs.readFileSync(file, 'utf8');
+  assert.doesNotMatch(manifest, /-only|T-01/);
+  assert.equal(JSON.parse(manifest).version, 2);
+  assert.deepEqual(loadState(file), revision(1));
+  for (let i = 2; i < 8; i++) assert.deepEqual(saveState(file, revision(i)), { ok: true });
+  const parts = fs.readdirSync(file + '.parts');
+  assert.equal(parts.length, 8);
+  for (const field of ['logs', 'diffs', 'report', 'runs']) assert.equal(parts.filter(name => name.startsWith(field)).length, 1);
+  assert.deepEqual(restoreBackup(file, 3), revision(4));
+  assert.deepEqual(restoreBackup(file, 1), revision(7));
+});
+
+test('篡改索引、遗失或替换分片不会被空数据覆盖，恢复保留损坏现场', context => {
+  const file = temporaryState(context);
+  for (let i = 1; i <= 3; i++) assert.equal(saveState(file, snapshot(i)).ok, true);
+  const raw = fs.readFileSync(file);
+  const manifest = JSON.parse(raw);
+  const refs = manifest.repositories['/project'].queue;
+  const shard = path.join(file + '.parts', 'queue-' + refs.queue + '.json');
+  delete refs.logs;
+  fs.writeFileSync(file, JSON.stringify(manifest));
+  assert.throws(() => loadState(file), /索引校验/);
+  fs.writeFileSync(file, raw);
+  fs.writeFileSync(shard, '{}');
+  assert.throws(() => loadState(file), /分片校验/);
+  assert.equal(saveState(file, snapshot(4)).ok, false);
+  fs.unlinkSync(shard);
+  assert.throws(() => loadState(file), /分片缺失/);
+  fs.symlinkSync(file, shard);
+  assert.throws(() => loadState(file), /独立文件/);
+  assert.deepEqual(restoreBackup(file, 1), snapshot(2));
+  assert.deepEqual(loadState(file), snapshot(2));
+  assert.ok(fs.readdirSync(path.dirname(file)).some(name => name.includes('.corrupt-')));
+});
+
+test('拒绝向符号链接指向的目录保存分片', context => {
+  const file = temporaryState(context);
+  fs.symlinkSync(path.dirname(file), file + '.parts');
+  assert.equal(saveState(file, snapshot(1)).ok, false);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('旧批次运行中不切换布局，首次空闲保存迁移，下一批保持新版格式', context => {
+  const file = temporaryState(context);
+  fs.writeFileSync(file, JSON.stringify(snapshot(0)));
+  const active = snapshot(1);
+  active.repositories['/project'].queue.shiftActive = true;
+  assert.equal(saveState(file, active).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(file)).version, 1);
+  assert.equal(fs.existsSync(file + '.parts'), false);
+  assert.equal(saveState(file, snapshot(2)).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(file)).version, 2);
+  assert.deepEqual(loadState(file + '.bak1'), active);
+  assert.equal(saveState(file, active).ok, true);
+  assert.equal(JSON.parse(fs.readFileSync(file)).version, 2);
 });

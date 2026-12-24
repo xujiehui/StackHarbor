@@ -102,7 +102,7 @@ function evidenceReportFile(userDataDir, repoPath, shiftStartedAt) {
   return file;
 }
 
-function updateEvidence(userDataDir, repoPath, shiftStartedAt, taskId, patch) {
+function updateEvidence(userDataDir, repoPath, shiftStartedAt, taskId, patch, expectedRunId) {
   const file = evidenceReportFile(userDataDir, repoPath, shiftStartedAt);
   const report = readReport(file);
   const matches = report.rows.filter(row => row.id === taskId);
@@ -110,14 +110,26 @@ function updateEvidence(userDataDir, repoPath, shiftStartedAt, taskId, patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.keys(patch).some(key => !['conclusion', 'statusCode', 'visual'].includes(key))) throw new Error('无效的证据更新');
   const [row] = matches;
+  if (expectedRunId !== undefined && row.runId && row.runId !== expectedRunId) throw new Error('报告对应的执行轮次已变化');
+  if (patch.statusCode === 'returned' && !['ready_for_review', 'returned'].includes(row.statusCode)) {
+    throw new Error('只有待验收任务可以打回');
+  }
   for (const field of ['conclusion', 'statusCode']) {
     if (patch[field] === undefined) continue;
     if (typeof patch[field] !== 'string') throw new Error('证据字段必须为文本');
     row[field] = patch[field];
   }
   if (patch.statusCode !== undefined) {
-    const labels = new Map([['approved', '已本地验收'], ['merged', '已合入本地'], ['published', '已创建 PR'], ['discarded', '已丢弃']]);
-    row.status = labels.get(row.statusCode) || row.statusCode;
+    const labels = new Map([['approved', '已本地验收'], ['merged', '已合入本地'], ['published', '已创建 PR'], ['discarded', '已丢弃'], ['returned', '已打回']]);
+    if (!labels.has(row.statusCode)) throw new Error('无效的验收状态');
+    row.status = labels.get(row.statusCode);
+    row.returned = row.statusCode === 'returned';
+    const totals = new Map();
+    for (const item of report.rows) {
+      const label = item.status || '未知';
+      totals.set(label, (totals.get(label) || 0) + 1);
+    }
+    report.summary = [`共 ${report.rows.length} 单`, ...Array.from(totals, ([label, count]) => `${label} ${count}`)].join(' · ');
   }
   if (patch.visual !== undefined) row.visual = patch.visual;
   const updated = { ...historySnapshot(report), archived: report.archived };

@@ -232,6 +232,7 @@ function createShiftScheduler({ engine, dispatchGuard, send, isOnline, trackOper
           const now = Date.now();
           Object.assign(run.record, { status: 'failed', finishedAt: now, failureKind: 'verify', reason: '独立门禁未通过，自动重试。' });
           beginRecord(run, now);
+          run.record.autoRepair = true;
         }
         run.startedAgent = true;
         run.record.attempt = event.attempt;

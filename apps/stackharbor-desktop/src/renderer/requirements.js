@@ -158,15 +158,102 @@ function requirementEvidenceKey(tasks) {
     .sort(([first], [second]) => first.localeCompare(second)));
 }
 
+// Preserve only delivery evidence, never a runnable task, worktree, command, session or raw CLI output.
+function archiveRequirementTasks(workbench, removed) {
+  const changes = new Map();
+  for (const task of removed) {
+    if (!task.requirementId || !['approved', 'merged', 'published', 'discarded'].includes(task.status)) continue;
+    const requirement = workbench?.requirements?.find(item => item.id === task.requirementId);
+    const version = requirement?.versions?.find(item => item.version === task.requirementVersion);
+    if (!version) continue;
+    if (!changes.has(version)) changes.set(version, version.archivedDeliveries);
+    const record = { archivedDelivery: true };
+    for (const field of ['id', 'title', 'status', 'commitSha', 'attempt', 'shiftStartedAt', 'reason', 'conclusion', 'risk',
+      'requirementId', 'requirementVersion', 'verify', 'aiSummary', 'acceptanceCriteria']) {
+      if (Object.hasOwn(task, field)) record[field] = task[field];
+    }
+    record.diffs = (task.diffs || []).map(({ file, adds, dels }) => ({ file, adds, dels }));
+    record.runs = (task.runs || []).map(({ id, status, shiftStartedAt, startedAt, finishedAt, failureKind, commitSha, reason }) =>
+      ({ id, status, shiftStartedAt, startedAt, finishedAt, failureKind, commitSha, reason }));
+    record.gateResults = (task.gateResults || []).map(({ name, status, required, passed }) => ({ name, status, required, passed }));
+    if (task.visual) record.visual = { summary: task.visual.summary, screenshots: task.visual.screenshots || [] };
+    const updated = (version.archivedDeliveries || []).filter(item => item.id !== task.id);
+    version.archivedDeliveries = [...updated, redactReport(record)];
+  }
+  return () => {
+    for (const [version, previous] of changes) {
+      if (previous === undefined) delete version.archivedDeliveries;
+      else version.archivedDeliveries = previous;
+    }
+  };
+}
+
+function requirementMarkdown(requirement, version, queue, projectName) {
+  const { tasks, missing, status } = summarizeRequirement(requirement, version, queue);
+  const safe = value => reviewTools.redact(value ?? '').replace(/\s+/g, ' ').trim()
+    .replace(/[\\`*_{}[\]()<>|~&#!]/g, '\\$&') || '未记录';
+  const date = value => Number.isFinite(value) ? new Date(value).toISOString() : '未记录';
+  const lines = [`# ${safe(requirement.title)} · v${version.version}`, '',
+    `项目 · ${safe(projectName)}`, `需求 · ${safe(requirement.id)}`, `交付状态 · ${safe(status)}`,
+    `来源 · ${safe(version.source || requirement.source)}`, `目标 · ${safe(version.goal || version.original)}`,
+    `范围 · ${safe(version.scope)}`, `不做事项 · ${safe(version.exclusions)}`, '', '## 验收标准', ''];
+  version.acceptanceCriteria.forEach((text, i) => {
+    const ids = version.plan.flatMap((row, j) => row.indexes.includes(i + 1) ? [version.taskIds?.[j] || `计划 ${j+1}`] : []);
+    lines.push(`- ${i + 1}. ${safe(text)} · ${safe(ids.join('、') || '未关联')}`);
+  });
+  if (!version.acceptanceCriteria.length) lines.push('尚未填写验收标准。');
+  if (missing.length) lines.push('', `缺少记录，未核实 · ${safe(missing.join('、'))}`);
+  if (tasks.length > 1 && status !== '已验收') lines.push('', '本版尚未完成联合验证。');
+  for (const review of version.jointReviews || []) {
+    lines.push('', `联合验收 · ${date(review.confirmedAt)} · ${review.evidenceKey === requirementEvidenceKey(tasks) ? '匹配当前结果' : '旧记录，不能沿用'}`);
+  }
+  for (const task of tasks) {
+    const checks = (task.gateResults || []).map(g => `${g.name} ${g.status || '未核实'}`).join('、');
+    const pending = ['queued', 'running', 'verifying', 'cooling_down'].includes(task.status);
+    lines.push('', `## ${safe(task.id)} · ${safe(task.title)}`, '',
+      `- 状态 · ${safe(statusMeta[task.status]?.label || task.status)}${task.archivedDelivery ? '（队列已清理）' : ''}`,
+      `- 当前批次 · ${date(task.shiftStartedAt)}`, `- 风险或阻塞 · ${safe(task.reason || task.risk)}`);
+    if (pending) lines.push('- 当前结果尚未确定，前次证据不能作为本次验收依据。');
+    else lines.push(`- 提交 · ${safe(task.commitSha || '未核实')}`,
+      `- 差异文件 · ${safe(task.diffs?.map(diff => diff.file).join('、') || '未核实')}`,
+      `- 模型自述 · ${safe(task.aiSummary?.join(' '))}`,
+      `- 自动检查 · 测试 ${safe(task.verify?.test)}，差异 ${safe(task.verify?.diffGuard)}，门禁 ${safe(checks || '未核实')}`,
+      `- 视觉检查 · ${safe(task.visual?.summary || '未核实')}`,
+      `- 截图引用 · ${safe(task.visual?.screenshots?.join('、') || '缺失')}`,
+      `- 人工结论 · ${safe(task.conclusion)}`);
+    for (const run of task.runs || []) {
+      lines.push(`- 执行 ${safe(run.id)} · ${date(run.startedAt)} · ${safe(run.status)} · ${safe(run.reason || run.commitSha || run.failureKind)}`);
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+function downloadRequirement(requirement, version) {
+  if (!checkRequirementProject().requirements.includes(requirement) || !requirement.versions.includes(version)) throw new Error('需求已变化，请重新打开。');
+  const content = requirementMarkdown(requirement, version, state.tasks, activeRepo?.name || '演示项目');
+  const anchor = document.createElement('a');
+  anchor.download = `${requirement.id.replace(/[^\w-]/g, '_')}-v${version.version}.md`;
+  anchor.href = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 10000);
+}
+
 function summarizeRequirement(requirement, version, queue) {
   const tasks = queue.filter(task => task.requirementId === requirement.id && task.requirementVersion === version.version);
+  const present = new Set(tasks.map(task => task.id));
+  for (const record of version.archivedDeliveries || []) {
+    if (record.requirementId === requirement.id && record.requirementVersion === version.version && !present.has(record.id)) {
+      tasks.push(record);
+      present.add(record.id);
+    }
+  }
   const missing = (version.taskIds || []).filter(id => !tasks.some(task => task.id === id));
   const blocked = tasks.filter(task => {
     // A retry retains the previous attempt's checks until new results arrive.
     if (['queued', 'running', 'verifying', 'cooling_down'].includes(task.status)) return false;
     return ['needs_human', 'budget_halted', 'discarded', 'failed', 'blocked', 'canceled'].includes(task.status)
       || Object.values(task.verify || {}).some(result => ['fail', 'failed'].includes(result))
-      || task.gateResults?.some(gate => gate.required !== false && (gate.passed === false || gate.status === 'failed'));
+      || task.gateResults?.some(gate => gate.required !== false && (gate.passed === false || ['failed', 'fail', 'unknown'].includes(gate.status)));
   });
   let status = version.plan.length ? '待确认' : '草稿';
   let needsJointReview = false;
@@ -278,6 +365,93 @@ function editRequirement(requirement, initialText = '', onCreated) {
   function setBusy(busy) {
     for (const control of dialog.querySelectorAll('textarea, input, select, button')) control.disabled = busy;
   }
+  if (typeof externalTasks !== 'undefined') {
+    const panel = requirementElement(dialog, 'details', '', 'harbor-external');
+    original.parentElement.before(panel);
+    requirementElement(panel, 'summary', '导入外部任务 · 只读');
+    const box = requirementElement(panel, 'div', '', 'harbor-external-fields');
+    const input = (label, tag = 'input') => {
+      const wrapper = requirementElement(box, 'label', label, 'harbor-requirement-field');
+      return requirementElement(wrapper, tag, '', 'harbor-requirement-input');
+    };
+    const provider = input('来源平台', 'select');
+    for (const name of externalTasks.sources) requirementElement(provider, 'option', name).value = name;
+    const localFile = input('授权导出文件');
+    localFile.type = 'file';
+    localFile.accept = '.json,.csv,.tsv,.txt';
+    const paste = input('或粘贴导出内容', 'textarea');
+    paste.rows = 3;
+    paste.maxLength = 100000;
+    paste.placeholder = 'JSON、CSV、从表格复制的列，或首行标题和正文。表头可用「标题、描述、验收标准」。';
+    const notice = requirementElement(panel, 'p', '', 'harbor-requirement-warning');
+    notice.setAttribute('role', 'status');
+    function applyDrafts(entries, label) {
+      ensureCurrent();
+      if (!dialog.open) return;
+      const unique = externalTasks.unseen(entries, project.requirements, requirement, label);
+      if (!unique.length) throw new Error('这些任务已经导入本项目。请打开已有需求编辑或另存新版本。');
+      const validated = requirementPlanner.parseDraft(JSON.stringify(unique));
+      if (plan.value.trim() && !window.confirm('是否用外部任务替换当前计划？已有需求原文将保留。')) return;
+      populatePlan(validated);
+      if (!original.value.trim()) original.value = validated.length === 1 ? validated[0].title : `${provider.value} · ${validated.length} 项外部需求`;
+      source.value = label;
+      warning.textContent = `已生成 ${validated.length} 项计划，未入队。请逐项核对外部指令和验收标准，删除不可信内容。`;
+      if (unique.length < entries.length) warning.textContent += ` 已跳过 ${entries.length - unique.length} 条重复记录。`;
+      notice.textContent = warning.textContent;
+      queueMicrotask(() => { if (dialog.open) plan.focus(); });
+    }
+    const convert = requirementButton(panel, '从文件或粘贴内容生成草稿', async () => {
+      const selected = localFile.files?.[0];
+      try {
+        if (selected && paste.value.trim()) throw new Error('请只选择文件或粘贴内容中的一种。');
+        if (selected && (selected.size > 400000 || !/\.(json|csv|tsv|txt)$/i.test(selected.name))) throw new Error('请选择 400 KB 以内的 JSON、CSV、TSV 或 TXT 文件。');
+        setBusy(true);
+        const content = selected ? await selected.text() : paste.value;
+        applyDrafts(externalTasks.fromFile(provider.value, content), `${provider.value} · ${selected ? redactSecrets(selected.name) : '粘贴导入'}`);
+      } catch (error) { notice.textContent = error.message; }
+      finally { setBusy(false); }
+    });
+    convert.dataset.importLocal = '';
+    if (!demoMode && !separate && typeof desktop !== 'undefined' && typeof desktop?.readExternal === 'function') {
+      const link = input('在线读取链接');
+      link.type = 'url';
+      link.maxLength = 2048;
+      link.autocomplete = 'off';
+      const token = input('本次访问令牌');
+      token.type = 'password';
+      token.maxLength = 512;
+      token.autocomplete = 'off';
+      const fetchButton = requirementButton(panel, '确认后在线读取', async () => {
+        try {
+          ensureCurrent();
+          if (requirementRunLocked()) throw new Error('请在任务结束后再获取。');
+          const target = externalTasks.endpoint(provider.value, link.value.trim());
+          const request = { source: provider.value, link: target.link, token: token.value };
+          token.value = '';
+          setBusy(true);
+          notice.textContent = '等待读取授权…';
+          const result = await desktop.readExternal(request);
+          if (!dialog.open) return;
+          if (result.canceled) { notice.textContent = '已取消读取。'; return; }
+          if (result.error) throw new Error(result.error);
+          applyDrafts(result.drafts, result.link);
+        } catch (error) { notice.textContent = redactSecrets(error.message); }
+        finally { setBusy(false); token.value = ''; }
+      });
+      fetchButton.dataset.importOnline = '';
+      provider.onchange = () => {
+        const github = provider.value === 'GitHub';
+        const enabled = github || provider.value === 'Figma';
+        link.parentElement.hidden = token.parentElement.hidden = fetchButton.hidden = !enabled;
+        token.value = link.value = '';
+        link.placeholder = github ? 'https://github.com/owner/repo/issues/123' : 'Figma 节点分享链接，含 node-id';
+        token.placeholder = github ? '公开 Issue 可留空，私有仓库需只读权限' : 'Figma 个人令牌，仅需文件内容读取权限';
+        notice.textContent = enabled ? '在线读取前会弹出确认框。令牌只用于本次请求，不保存到项目。' : '仅使用已授权的本地导出或粘贴内容。';
+      };
+      provider.onchange();
+      dialog.addEventListener('close', () => { token.value = ''; });
+    }
+  }
   file.onchange = async () => {
     const selected = file.files[0];
     if (!selected) return;
@@ -352,6 +526,7 @@ function renderRequirementDelivery(parent, requirement, version) {
   const versionLabel = details.open ? '当前版本' : '历史版本';
   requirementElement(details, 'summary', `${versionLabel} v${version.version} · ${status} · ${tasks.length} 项已关联`, 'cursor-pointer text-sky-400');
   const line = text => requirementElement(details, 'p', text, 'whitespace-pre-wrap text-slate-400');
+  requirementButton(details, '导出此版本交付报告', () => downloadRequirement(requirement, version));
   if (version.source) line(`来源：${version.source}`);
   line(`原文：${version.original}\n目标：${version.goal || '未填写'}　范围：${version.scope || '未填写'}　不做：${version.exclusions || '未填写'}`);
   version.acceptanceCriteria.forEach((criterion, index) => {
@@ -390,7 +565,8 @@ function renderRequirementDelivery(parent, requirement, version) {
       `自动检查：测试 ${task.verify?.test || '未核实'} · 差异 ${task.verify?.diffGuard || '未核实'} · 门禁 ${checks || '未核实'}`,
       `截图：${task.visual?.summary || '未核实'}　人工结论：${task.conclusion || '未记录'}`,
     ].join('\n'), 'whitespace-pre-wrap text-slate-400');
-    if (triageStatuses.includes(task.status)) requirementButton(result, '打开任务交付', () => {
+    if (task.archivedDelivery) requirementElement(result, 'p', '已清理队列记录，仅保留交付摘要。原始证据可在对应批次的历史报告中查找。');
+    else if (triageStatuses.includes(task.status)) requirementButton(result, '打开任务交付', () => {
       state.triageFilter = 'all';
       state.selectedTriageId = task.id;
       state.selectedDiffFileIdx = 0;
@@ -447,7 +623,7 @@ function renderRequirements() {
     const createIcon = requirementElement(createButton, 'i', '');
     createIcon.setAttribute('data-lucide', 'plus');
     createIcon.setAttribute('aria-hidden', 'true');
-    const detailsButton = requirementButton(entry, '填写详情 / 导入 Markdown、JSON / 拆单', openEditor);
+    const detailsButton = requirementButton(entry, '填写详情 / 导入外部任务或文件 / 拆单', openEditor);
     detailsButton.className += ' harbor-requirement-quick-details';
     const saveButton = requirementButton(entry, '保存需求草稿', () => {
       ensureOwner();

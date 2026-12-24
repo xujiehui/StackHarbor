@@ -41,7 +41,8 @@ function createDispatchGuard(now = Date.now) {
       throw new Error('任务尚未保存或未通过当前仓库的预检');
     }
     if (now() >= deadline) return { deferred: true, reason: '已到停止接单时间，本次未启动 CLI。' };
-    if (runningTasks.has(task.id) || runningTasks.size >= queue.maxConcurrency) throw new Error('重复分发任务或已达并发上限');
+    if (runningTasks.has(task.id)) throw new Error('请勿重复分发任务');
+    if (runningTasks.size >= queue.maxConcurrency) throw new Error('已达并发上限');
     if (task.verifyOnly && (!saved.worktree || saved.worktree.worktreePath !== task.worktree?.worktreePath)) {
       throw new Error('仅重跑门禁必须使用已保存的工作区');
     }

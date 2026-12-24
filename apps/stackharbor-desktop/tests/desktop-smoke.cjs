@@ -104,7 +104,7 @@ dialog.showMessageBox = async (_window, options) => {
   return { response: reviewConfirmations.length === 1 ? 0 : 1 };
 };
 function loadSavedTasks() {
-  const savedState = JSON.parse(fs.readFileSync(path.join(userDataDirectory, 'nightshift-state.json'), 'utf8'));
+  const savedState = require('../src/state-store').loadState(path.join(userDataDirectory, 'nightshift-state.json'));
   return savedState.repositories[savedState.selectedRepo].queue.tasks;
 }
 const rendererErrors = [];

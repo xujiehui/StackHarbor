@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 
+const { encodeState, decodeState, collectParts } = require('./state-parts');
 const backupIndexes = [1, 2, 3];
 
 function isRecord(value) {
@@ -15,7 +16,7 @@ function hasTasks(queue) {
   return Array.isArray(queue?.tasks) && queue.tasks.every(isRecord);
 }
 
-function parseState(bytes) {
+function parseState(bytes, file) {
   let state;
   try {
     state = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
@@ -26,6 +27,7 @@ function parseState(bytes) {
   if (!Object.hasOwn(state, 'version') && !Object.hasOwn(state, 'repositories') && hasTasks(state)) {
     return state;
   }
+  if (state.version === 2 && file) state = decodeState(file, state);
   if (state.version !== 1) throw new SyntaxError('不支持的状态版本');
   if (!isRecord(state.repositories) || (state.selectedRepo != null &&
       (typeof state.selectedRepo !== 'string' || (state.selectedRepo && !Object.hasOwn(state.repositories, state.selectedRepo))))) {
@@ -48,7 +50,7 @@ function readFile(file) {
 
 function loadState(stateFile) {
   const bytes = readFile(stateFile);
-  return bytes === null ? null : parseState(bytes);
+  return bytes === null ? null : parseState(bytes, stateFile);
 }
 
 function backupPath(stateFile, index) {
@@ -105,11 +107,18 @@ function rotateBackups(stateFile) {
 function replaceState(stateFile, bytes, state, restoring) {
   const current = readFile(stateFile);
   let damaged = false;
+  let deferMigration = false;
   if (current !== null) {
     try {
-      const previous = parseState(current);
+      const previous = parseState(current, stateFile);
       restrictPermissions(stateFile);
       if (isDeepStrictEqual(previous, state)) return;
+      // A legacy batch must finish under its current storage layout. Only the
+      // first idle save may migrate it. Already-migrated batches keep v2.
+      if (state.version === 1 && Object.values(state.repositories).some(({ queue }) =>
+        queue.shiftActive || queue.tasks.some(task => ['running', 'verifying'].includes(task.status)))) {
+        deferMigration = JSON.parse(current).version !== 2;
+      }
     } catch (error) {
       if (!restoring || !(error instanceof SyntaxError)) throw error;
       damaged = true;
@@ -118,6 +127,7 @@ function replaceState(stateFile, bytes, state, restoring) {
     fs.mkdirSync(path.dirname(stateFile), { recursive: true, mode: 0o700 });
   }
 
+  if (!restoring && !deferMigration) bytes = encodeState(stateFile, state);
   const temporary = `${stateFile}.tmp-${randomUUID()}`;
   const descriptor = fs.openSync(temporary, 'wx', 0o600);
   try {
@@ -130,6 +140,8 @@ function replaceState(stateFile, bytes, state, restoring) {
     if (damaged) preserveOriginal(stateFile);
     else if (current !== null) rotateBackups(stateFile);
     fs.renameSync(temporary, stateFile);
+    try { collectParts(stateFile, backupIndexes.map(index => backupPath(stateFile, index))); }
+    catch (error) { console.warn('已保存，延后清理状态分片', error.message); }
   } finally {
     fs.rmSync(temporary, { force: true });
   }
@@ -148,7 +160,7 @@ function saveState(stateFile, state) {
 function restoreBackup(stateFile, index) {
   const bytes = readFile(backupPath(stateFile, index));
   if (bytes === null) throw new Error('备份不存在');
-  const state = parseState(bytes);
+  const state = parseState(bytes, stateFile);
   replaceState(stateFile, bytes, state, true);
   return state;
 }

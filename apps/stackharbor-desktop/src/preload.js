@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('nightshiftDesktop', {
     electron: process.versions.electron,
     node: process.versions.node,
   },
+  readExternal: request => ipcRenderer.invoke('nightshift:read-external', request),
   pickRepo: () => ipcRenderer.invoke('nightshift:pick-repo'),
   inspectProject: repoPath => ipcRenderer.invoke('nightshift:inspect-project', repoPath),
   startProjectBatch: (paths, limit) => ipcRenderer.invoke('nightshift:batch', paths, limit),

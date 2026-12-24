@@ -23,6 +23,7 @@
   <script src="ai-team.js"></script>
   <script src="project-settings.js"></script>
   <script src="gates.js"></script>
+  <script src="external-tasks.js"></script>
   <script src="planner.js"></script>
   <script src="model-fallback.js"></script>
   <script src="cross-review.js"></script>
@@ -1749,13 +1750,16 @@
       if (identifiers.has(queue.selectedMonitorRunId)) queue.selectedMonitorRunId = '';
       if (identifiers.has(queue.pendingDiscardId)) queue.pendingDiscardId = null;
       let removalSaved = false;
+      let rollbackDelivery;
       try {
+        rollbackDelivery = archiveRequirementTasks(queue.workbench, removedTasks);
         renderAll();
         const result = await persistState();
         removalSaved = !activeRepo || result === true;
         if (removalSaved) showToast(removedTasks.length === 1 ? `已移除 #${removedTasks[0].id}` : `已清理 ${removedTasks.length} 条历史任务`, 'amber');
       } finally {
         if (!removalSaved) {
+          rollbackDelivery?.();
           queue.tasks = previousTasks;
           Object.assign(queue, previousSelection);
         }
@@ -2228,18 +2232,51 @@
             if (state.tasks.some(candidate => localShift.dependencyIds(candidate).includes(task.id) && (candidate.worktree || inFlight.has(candidate.id)) && candidate.status !== 'discarded')) {
               return showToast('下游任务已使用该提交，请先处理下游任务再重跑。', 'amber');
             }
-            task.status = 'queued';
-            task.verifyOnly = false;
-            task.feedback = note;
-            task.rateRetries = 0;
-            task.cooldownUntil = 0;
-            task.commitSha = '';
-            task.reason = '';
-            addLocalLog(task, 'text', `验收打回：${note || '重新运行'}`);
-            state.showRetryBox = false;
-            persistState();
-            renderAll();
-            showToast(`#${task.id} 已重新入队`, 'sky');
+            if (isQueueCleanupLocked()) return showToast('当前队列不可修改，请先结束执行或恢复保存。', 'amber');
+            if (note.length > 7900) return showToast('打回意见请控制在 7900 字以内。', 'amber');
+            const isReturn = task.status === 'ready_for_review';
+            const backup = { ...task };
+            const queue = state;
+            const repoPath = activeRepo.repoPath;
+            localActionId = task.id;
+            let saved = false;
+            try {
+              Object.assign(task, { status: 'queued', verifyOnly: false, feedback: note, rateRetries: 0, cooldownUntil: 0,
+                commitSha: '', reason: '', logs: [...(task.logs || [])] });
+              const decision = isReturn ? '验收打回' : '人工重试';
+              addLocalLog(task, 'text', `${decision}：${note || '重新运行'}`);
+              if (isReturn && task.shiftStartedAt) task.reviewReturn = { shiftStartedAt: task.shiftStartedAt,
+                runId: task.runs?.at(-1)?.id, at: Date.now() };
+              saved = await persistState() === true;
+              if (!saved) return showToast('未能保存，已保留原任务和意见。', 'amber');
+              if (state !== queue || activeRepo?.repoPath !== repoPath) return;
+              state.showRetryBox = false;
+              if (isReturn && task.shiftStartedAt) {
+                try {
+                  const updated = await desktop.recordConclusion(repoPath, task.id, `验收打回：${note || '重新运行'}`);
+                  if (queue.lastShiftReport?.shiftStartedAt === updated.shiftStartedAt) {
+                    queue.lastShiftReport = updated;
+                    await persistState();
+                  }
+                } catch (error) {
+                  return showToast(`已入队，打回意见未归档：${redactSecrets(error.message)}`, 'amber');
+                }
+              }
+              showToast(`#${task.id} 已重新入队`, 'sky');
+            } finally {
+              if (!saved) {
+                for (const key of Object.keys(task)) if (!Object.hasOwn(backup, key)) delete task[key];
+                Object.assign(task, backup);
+              }
+              localActionId = null;
+              if (state === queue) {
+                renderAll();
+                if (!saved) {
+                  const input = document.getElementById('retryFeedbackInput');
+                  if (input) input.value = note;
+                }
+              }
+            }
             return;
           }
           task.status = 'queued';
@@ -2332,12 +2369,14 @@
           .map(s => s.replace(/^\s*[-*]\s*(\[[ xX]\]\s*)?/, '').trim())
           .filter(Boolean);
         if (!lines.length) return showToast('没有可加入队列的待办。', 'amber');
-        lines.forEach(title => {
+        if (activeRepo) {
+          if (lines.length > 1000 || lines.some(title => title.length > 10000)) return showToast('每次最多添加 1000 项，每项最多 1 万字符。', 'amber');
+          const saved = await appendLocalTasks(() => lines.map(title => createLocalTask({
+            id: allocateTaskId(), title, prompt: title, dependsOn: '', retries: 2, category: '批量任务',
+          })));
+          if (!saved) return;
+        } else lines.forEach(title => {
           const id = allocateTaskId();
-          if (activeRepo) {
-            state.tasks.push(createLocalTask({ id, title, prompt: title, dependsOn: '', retries: 2 }));
-            return;
-          }
           state.tasks.push({
             id, title, prompt: title, provider: 'claude', model: 'claude-sonnet-4',
             dependsOn: '', retries: 2, attempt: 0, simStep: 0, simOutcome: 'pass',
@@ -2350,7 +2389,7 @@
           });
         });
         document.getElementById('batchModal').classList.add('hidden');
-        persistState();
+        if (!activeRepo) persistState();
         showToast(`已解析并批量加入 ${lines.length} 条任务`, 'sky');
         renderAll();
         return;
@@ -2427,6 +2466,31 @@
       renderAll();
     });
 
+    async function appendLocalTasks(build) {
+      if (isQueueCleanupLocked()) {
+        showToast('队列已锁定，请先结束执行或恢复保存。', 'amber');
+        return false;
+      }
+      const queue = state;
+      const previous = { tasks: queue.tasks, nextIdNum: queue.nextIdNum };
+      localActionId = 'append-tasks';
+      let saved = false;
+      try {
+        const tasks = build();
+        queue.tasks = [...previous.tasks, ...tasks];
+        saved = await persistState() === true;
+        if (!saved) showToast('任务未保存，已保留表单，可在恢复保存后重试。', 'amber');
+        return saved && state === queue;
+      } catch (error) {
+        showToast(redactSecrets(error.message), 'rose');
+        return false;
+      } finally {
+        if (!saved) Object.assign(queue, previous);
+        localActionId = null;
+        if (state === queue) renderAll();
+      }
+    }
+
     function allocateTaskId() {
       return `T-${String(state.nextIdNum++).padStart(2, '0')}`;
     }
@@ -2434,6 +2498,11 @@
     function createLocalTask(config) {
       const explicitModel = Boolean(config.model?.trim());
       config = aiTeam.resolveSelection(config);
+      if (config.teamPlan) {
+        workflowTools.validate(config.teamPlan.steps, aiTeam.getRoles());
+        config.teamPlan = { steps: workflowTools.materialize(config.teamPlan.steps, config.prompt) };
+        config.category = '协作工作流';
+      }
       const task = { provider: getAiDefaults().provider, model: '', ...config, ...(config.roleId ? { modelExplicit: explicitModel } : {}),
         attempt: 0, duration: '—', branch: '', sessionId: '', status: 'queued',
         verify: { test: 'pending', diffGuard: 'pending' }, verifyTail: '', aiSummary: [], diffs: [], logs: [] };
@@ -2441,6 +2510,8 @@
         ...(config.roleId ? { modelExplicit: explicitModel } : {}) });
     }
 
+    let selectedTaskCategory = '';
+    document.getElementById('newTaskForm').addEventListener('reset', () => { selectedTaskCategory = ''; });
     document.getElementById('taskTemplate').addEventListener('change', event => {
       const select = event.target;
       const template = reviewTools.templates[select.value];
@@ -2448,7 +2519,8 @@
       const prompt = document.getElementById('newTaskPrompt');
       const title = document.getElementById('newTaskTitle');
       if (!prompt.value.trim() || window.confirm('用模板替换现有执行指令？')) {
-        if (!title.value.trim()) title.value = select.selectedOptions[0].textContent;
+        selectedTaskCategory = select.selectedOptions[0].textContent;
+        if (!title.value.trim()) title.value = selectedTaskCategory;
         prompt.value = `${template}\n目标范围：`;
         prompt.focus();
       }
@@ -2459,7 +2531,7 @@
       document.getElementById('newTaskModel').value = '';
     });
 
-    document.getElementById('newTaskForm').addEventListener('submit', (e) => {
+    document.getElementById('newTaskForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!demoMode && !activeRepo) return;
       const fd = new FormData(e.target);
@@ -2467,19 +2539,27 @@
       const title = String(fd.get('title')).trim();
       const prompt = String(fd.get('prompt')).trim();
       if (!title || !prompt) return showToast('任务标题和执行指令不能为空。', 'amber');
-      const id = allocateTaskId();
       if (activeRepo) {
         const model = String(fd.get('model') || '').trim();
         const prerequisites = fd.getAll('dependsOn').filter(Boolean);
-        state.tasks.push(createLocalTask({ id, title, prompt, provider, model,
-          dependsOn: prerequisites.length > 1 ? prerequisites : prerequisites[0] || '', retries: Number(fd.get('retries')) }));
+        if (prerequisites.some(id => !state.tasks.some(task => task.id === id && task.status !== 'discarded'))) {
+          return showToast('前置任务已不可用，请重新选择。', 'amber');
+        }
+        let id;
+        const saved = await appendLocalTasks(() => {
+          id = allocateTaskId();
+          return [createLocalTask({ id, title, prompt, provider, model,
+            roleId: String(fd.get('roleId') || ''), teamPlan: String(fd.get('teamPlan') || ''),
+            category: fd.get('taskType') ? e.target.elements.taskType.selectedOptions[0].textContent : selectedTaskCategory || '手工任务',
+            dependsOn: prerequisites.length > 1 ? prerequisites : prerequisites[0] || '', retries: Number(fd.get('retries')) })];
+        });
+        if (!saved) return;
         e.target.reset();
         document.getElementById('newTaskModal').classList.add('hidden');
-        persistState();
-        renderAll();
         showToast(`任务 #${id} 已加入任务队列`);
         return;
       }
+      const id = allocateTaskId();
       state.tasks.push({
         id, title, prompt: String(fd.get('prompt')).trim(), provider, model: provider === 'codex' ? 'o3-codex' : 'claude-sonnet-4',
         dependsOn: String(fd.get('dependsOn') || ''),
@@ -2526,6 +2606,7 @@
   <script src="requirements.js"></script>
   <script src="conversation-view.js"></script>
   <script src="conversations.js"></script>
+  <script src="workflows.js"></script>
   <script src="harbor.js"></script>
   <script src="generated/app.js"></script>
 </body>

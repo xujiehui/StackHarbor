@@ -32,13 +32,13 @@ const harborTools = [
 ];
 
 const harborWorkflowTemplates = [
-  { name: '需求开发', kinds: ['plan', 'execute', 'execute', 'review'] },
-  { name: 'Bug 修复', kinds: ['plan', 'execute', 'execute', 'review'] },
-  { name: '只读审查', kinds: ['review', 'review'] },
-  { name: '设计稿还原', kinds: ['plan', 'execute', 'review'] },
-  { name: '自动化测试', kinds: ['plan', 'execute', 'review'] },
-  { name: '项目巡检', kinds: ['plan', 'review', 'review', 'review'] },
-  { name: '文档生成', kinds: ['plan', 'execute', 'review'] },
+  { name: '需求开发', kinds: ['plan', 'execute', 'execute', 'review'], actions: ['分析范围、验收条件和依赖', '按已确认范围实现需求', '补充边界与回归测试', '逐条复核验收条件和风险'] },
+  { name: 'Bug 修复', kinds: ['plan', 'execute', 'execute', 'review'], actions: ['收集复现步骤并定位根因，未复现时明确标注', '依据复现证据做最小修复，证据不足时停止并报告', '重跑复现用例并补充回归', '检查修复范围和残留风险'] },
+  { name: '只读审查', kinds: ['review', 'review'], actions: ['只读检查变更，按严重性列出问题与代码位置', '独立核实问题，给出风险与修复建议'] },
+  { name: '设计稿还原', kinds: ['plan', 'execute', 'review'], actions: ['提取设计尺寸、状态和断点', '复用本地组件实现页面和交互', '对照设计与截图检查偏差，缺少截图时标为未核实'] },
+  { name: '自动化测试', kinds: ['plan', 'execute', 'review'], actions: ['列出测试范围、数据和前置条件', '编写并运行已授权的自动化测试', '核对通过数、失败步骤与测试证据'] },
+  { name: '项目巡检', kinds: ['plan', 'review', 'review', 'review'], actions: ['梳理巡检范围与风险', '只读检查依赖和配置', '只读检查稳定性和测试缺口', '输出分级巡检报告，不自动修复'] },
+  { name: '文档生成', kinds: ['plan', 'execute', 'review'], actions: ['核对目标受众和当前实现', '按当前行为编写文档草稿和示例', '核对文档与实际接口的一致性'] },
 ];
 
 function harborIcon(name, className = '') {
@@ -248,43 +248,129 @@ function showHarborDeliveryReview() {
 
 function showHarborWorkflowEditor(template = { name: '', kinds: ['plan'] }) {
   const repoPath = activeRepo?.repoPath;
+  const queue = state;
   const roles = aiTeam.getRoles();
-  const steps = template.kinds.map(kind => roles.find(role => role.kind === kind)?.id || '');
-  const { dialog, content } = createHarborDialog('工作流编排');
+  const { dialog, content } = createHarborDialog('工作流编排', true);
   let name = template.name;
+  let counter = 0;
+  function makeStep(kind, action, previous) {
+    const role = roles.find(item => item.kind === kind);
+    const title = action || ({ plan: '分析目标与约束', execute: '实现并检查变更', review: '只读复核交付结果' })[kind];
+    return { stepId: `step-${++counter}`, roleId: role?.id || '', title,
+      prompt: `任务目标：{{任务目标}}\n本步职责：${title}。说明依据、已完成项、未验证项及交接结果。`,
+      dependsOn: previous ? [previous.stepId] : [] };
+  }
+  const steps = [];
+  if (template.steps) {
+    steps.push(...structuredClone(template.steps));
+    counter = Math.max(0, ...steps.map(step => Number(step.stepId.split('-').at(-1)) || 0));
+  } else template.kinds.forEach((kind, i) => steps.push(makeStep(kind, template.actions?.[i], steps.at(-1))));
+  function check() {
+    if (!repoPath || activeRepo?.repoPath !== repoPath || state !== queue || isQueueCleanupLocked()) throw new Error('请先选择可编辑的本地项目。');
+    if (!name.trim() || name.trim().length > 80) throw new Error('模板名称应为 1 至 80 字。');
+    const plan = aiTeam.parseTeamPlan({ steps });
+    workflowTools.validate(plan.steps, aiTeam.getRoles());
+    return plan;
+  }
+  let dragging;
+  function move(from, to) {
+    if (from == null || to < 0 || to >= steps.length || from === to) return;
+    steps.splice(to, 0, steps.splice(from, 1)[0]);
+    dragging = null;
+    renderEditor();
+  }
   function renderEditor() {
-    content.innerHTML = `<label class="harbor-field">模板名称<input value="${escapeHtml(name)}" placeholder="例如：需求开发"></label>
-      <div class="harbor-workflow-steps">${steps.map((roleId, index) => `<div><span class="nav-count">${index + 1}</span><select data-workflow-step="${index}" aria-label="第 ${index + 1} 步角色"><option value="">选择已授权的角色</option>${roles.map(role => `<option value="${escapeHtml(role.id)}" ${role.id === roleId ? 'selected' : ''}>${escapeHtml(role.name)} · v${role.version}</option>`).join('')}</select><button class="harbor-icon-button" data-remove-step="${index}" aria-label="移除第 ${index + 1} 步">${harborIcon('trash-2')}</button></div>`).join('')}</div>
+    const scroll = content.scrollTop;
+    content.innerHTML = `<label class="harbor-field">模板名称<input maxlength="80" value="${escapeHtml(name)}" placeholder="例如：需求开发"></label>
+      <p class="harbor-policy-note">拖动编号或按箭头调整显示顺序，勾选前置步骤控制执行顺序。没有依赖的步骤可并行。保存不会派发任务，合并前仍需人工确认。</p>
+      <div class="harbor-workflow-steps">${steps.map((step, i) => `<section class="workflow-node" data-node="${i}">
+        <div class="workflow-row"><span draggable="true" title="拖动调整顺序" class="nav-count">${i + 1}</span>
+        <input data-step-title maxlength="200" aria-label="第 ${i+1} 步标题" value="${escapeHtml(step.title)}">
+        <select data-workflow-step="${i}" aria-label="第 ${i+1} 步角色"><option value="">选择已授权角色</option>${roles.map(role => `<option value="${escapeHtml(role.id)}" ${role.id === step.roleId ? 'selected' : ''}>${escapeHtml(role.name)} · v${role.version}</option>`).join('')}</select>
+        <button data-up class="harbor-icon-button" aria-label="上移" ${i ? '' : 'disabled'}>${harborIcon('arrow-up')}</button>
+        <button data-down class="harbor-icon-button" aria-label="下移" ${i+1 === steps.length ? 'disabled' : ''}>${harborIcon('arrow-down')}</button>
+        <button data-remove-step="${i}" class="harbor-icon-button" aria-label="移除第 ${i+1} 步">${harborIcon('trash-2')}</button></div>
+        <textarea aria-label="第 ${i+1} 步指令" maxlength="20000" rows="2" class="harbor-requirement-input">${escapeHtml(step.prompt)}</textarea>
+        ${steps.length > 1 ? `<div class="workflow-parents">前置步骤 ${steps.map((other, j) => i === j ? '' : `<label title="${escapeHtml(other.title)}"><input type="checkbox" value="${escapeHtml(other.stepId)}" ${step.dependsOn.includes(other.stepId) ? 'checked' : ''}>第 ${j+1} 步</label>`).join('')}</div>` : ''}
+      </section>`).join('')}</div>
       <button class="secondary-button" data-add-step ${steps.length >= 12 ? 'disabled' : ''}>${harborIcon('plus')}添加步骤</button>
-      <p class="harbor-policy-note">每一步依赖上一步的交付物，最多 12 步。仅使用当前项目已授权角色；应用后仍需编辑任务指令并单独确认执行。</p>
-      ${!roles.length ? '<p class="harbor-muted">当前项目还没有已授权角色，请先在 AI 团队中完成项目授权。</p>' : ''}
-      <div class="harbor-dialog-actions"><button class="secondary-button" data-workflow-auth>项目授权</button><button class="primary-button" data-apply-workflow ${!roles.length ? 'disabled' : ''}>${harborIcon('list-todo')}用于新任务</button></div>`;
+      <p class="harbor-policy-note">指令中的 {{任务目标}} 会在入队时替换为本次任务指令。角色只接收分配给自己的步骤。超时、重试和门禁在新任务中核对。</p>
+      <p data-workflow-notice role="status" class="harbor-requirement-warning">${roles.length ? '' : '请先在 AI 团队中完成项目授权。'}</p>
+      <div class="harbor-dialog-actions"><button class="secondary-button" data-workflow-auth>项目授权</button>
+      ${template.id ? '<button class="secondary-button" data-delete-workflow>删除模板</button>' : ''}
+      <button class="secondary-button" data-save-workflow ${roles.length ? '' : 'disabled'}>${template.id ? '保存修改' : '保存为项目模板'}</button>
+      <button class="primary-button" data-apply-workflow ${roles.length ? '' : 'disabled'}>${harborIcon('list-todo')}用于新任务</button></div>`;
+    const notify = message => { content.querySelector('[data-workflow-notice]').textContent = message; };
     content.querySelector('input').oninput = event => { name = event.target.value; };
-    for (const select of content.querySelectorAll('[data-workflow-step]')) select.onchange = () => { steps[Number(select.dataset.workflowStep)] = select.value; };
-    for (const button of content.querySelectorAll('[data-remove-step]')) button.onclick = () => { steps.splice(Number(button.dataset.removeStep), 1); renderEditor(); };
-    content.querySelector('[data-add-step]').onclick = () => { if (steps.length < 12) { steps.push(''); renderEditor(); } };
+    for (const node of content.querySelectorAll('[data-node]')) {
+      const i = Number(node.dataset.node);
+      const step = steps[i];
+      node.querySelector('select').onchange = event => { step.roleId = event.target.value; };
+      node.querySelector('[data-step-title]').oninput = event => { step.title = event.target.value; };
+      node.querySelector('textarea').oninput = event => { step.prompt = event.target.value; };
+      for (const box of node.querySelectorAll('input[type=checkbox]')) box.onchange = () => {
+        step.dependsOn = Array.from(node.querySelectorAll('input:checked'), item => item.value);
+      };
+      node.querySelector('[data-up]').onclick = () => move(i, i-1);
+      node.querySelector('[data-down]').onclick = () => move(i, i+1);
+      node.querySelector('[draggable]').ondragstart = event => { dragging = i; event.dataTransfer.setData('text/plain', String(i+1)); };
+      node.ondragend = () => { dragging = null; };
+      node.ondragover = event => { if (dragging != null) event.preventDefault(); };
+      node.ondrop = event => { event.preventDefault(); move(dragging, i); };
+      node.querySelector('[data-remove-step]').onclick = () => {
+        steps.splice(i, 1);
+        for (const other of steps) other.dependsOn = other.dependsOn.filter(id => id !== step.stepId);
+        renderEditor();
+      };
+    }
+    content.querySelector('[data-add-step]').onclick = () => {
+      if (steps.length < 12) { steps.push(makeStep('execute', '', steps.at(-1))); renderEditor(); }
+    };
     content.querySelector('[data-workflow-auth]').onclick = () => { dialog.close(); aiTeam.showProjectAccess(); };
+    async function save(remove) {
+      let project, previous, saved = false;
+      try {
+        if (!activeRepo || activeRepo.repoPath !== repoPath || queue !== state || isQueueCleanupLocked()) throw new Error('当前项目不可修改。');
+        if (remove && !window.confirm('删除此项目模板？已入队的任务将保留。')) return;
+        const plan = remove ? null : check();
+        project = getWorkbenchData();
+        previous = project.workflows;
+        const other = (previous || []).filter(entry => entry.id !== template.id);
+        if (!remove && other.some(entry => entry.name === name.trim())) throw new Error('项目中已有同名模板，请修改名称。');
+        localActionId = 'workflow-save';
+        project.workflows = remove ? other : [...other, { id: template.id || crypto.randomUUID(), name: name.trim(), steps: plan.steps }];
+        saved = await persistState() === true;
+        if (!saved) throw new Error('保存失败，已恢复原模板。');
+        dialog.close();
+      } catch (error) { notify(redactSecrets(error.message)); }
+      finally {
+        if (project) {
+          if (!saved) project.workflows = previous;
+          if (localActionId === 'workflow-save') localActionId = null;
+          renderAll();
+        }
+      }
+    }
+    if (template.id) content.querySelector('[data-delete-workflow]').onclick = () => save(true);
+    content.querySelector('[data-save-workflow]').onclick = () => save(false);
     content.querySelector('[data-apply-workflow]').onclick = () => {
-      if (!activeRepo || activeRepo.repoPath !== repoPath || state.shiftActive || switchingRepo || startingShift) return showToast('项目或执行状态已变化，请重新核对。', 'amber');
-      if (!name.trim() || !steps.length || steps.some(identifier => !roles.some(role => role.id === identifier))) return showToast('请填写模板名称，并为每一步选择已授权的角色。', 'amber');
-      const plan = { steps: steps.map((roleId, index) => ({ stepId: `step-${index + 1}`, roleId,
-        title: `${name.trim()} · ${roles.find(role => role.id === roleId).name}`,
-        prompt: `请围绕本任务目标完成${roles.find(role => role.id === roleId).name}的职责，并提供可验证、可交接的结果。`,
-        dependsOn: index ? [`step-${index}`] : [] })) };
+      let plan;
+      try { plan = check(); } catch (error) { return notify(error.message); }
+      const form = document.getElementById('newTaskForm');
+      if ((form.elements.teamPlan.value || form.elements.roleId.value) && !window.confirm('替换当前任务草稿中的角色与协作计划？')) return;
       dialog.close();
       navigateHarborPage('queue');
       document.getElementById('openNewTaskModalBtn').click();
-      queueMicrotask(() => {
-        const form = document.getElementById('newTaskForm');
-        form.elements.title.value = name.trim();
-        form.elements.roleId.value = '';
-        form.elements.roleId.dispatchEvent(new Event('change'));
-        form.elements.teamPlan.value = JSON.stringify(plan, null, 2);
-        form.elements.teamPlan.closest('details').open = true;
-        form.elements.prompt.focus();
-      });
+      form.elements.title.value = name.trim();
+      form.elements.roleId.value = '';
+      form.elements.roleId.dispatchEvent(new Event('change'));
+      form.elements.teamPlan.value = JSON.stringify(plan, null, 2);
+      form.elements.teamPlan.setCustomValidity('');
+      form.elements.teamPlan.closest('details').open = true;
+      form.elements.prompt.focus();
     };
     window.lucide?.createIcons();
+    content.scrollTop = scroll;
   }
   renderEditor();
 }
@@ -300,9 +386,11 @@ function renderHarborPage() {
       <div class="harbor-tools-grid">${items.map(([name, description, icon, action]) => `<button class="work-panel harbor-tool-tile" data-shell-action="${action}"><span>${harborIcon(icon)}${harborIcon('chevron-right')}</span><h2>${escapeHtml(name)}</h2><p>${escapeHtml(description)}</p></button>`).join('')}</div>`;
   }
   if (state.activeTab === 'workflows') {
+    const saved = state.workbench?.workflows || [];
     document.getElementById('view-workflows').innerHTML = `<div class="view-intro"><div><h1>工作流</h1></div><button class="primary-button" data-shell-action="new-workflow">${harborIcon('plus')}新建工作流</button></div>
       <p class="harbor-policy-note">按步骤编排协作计划。应用到任务时，可以在高级设置里核对角色、依赖和协作 JSON，不会自动执行。</p>
-      <div class="harbor-tools-grid">${harborWorkflowTemplates.map((template, index) => `<button class="work-panel harbor-tool-tile" data-workflow-template="${index}"><span>${harborIcon('workflow')}<small>${template.kinds.length} 个步骤</small></span><h2>${template.name}</h2><p>${template.kinds.map(kind => ({ plan: '规划', execute: '执行', review: '审查' })[kind]).join(' / ')}</p></button>`).join('')}</div>`;
+      <div class="harbor-tools-grid">${harborWorkflowTemplates.map((template, index) => `<button class="work-panel harbor-tool-tile" data-workflow-template="${index}"><span>${harborIcon('workflow')}<small>${template.kinds.length} 个步骤</small></span><h2>${template.name}</h2><p>${template.kinds.map(kind => ({ plan: '规划', execute: '执行', review: '审查' })[kind]).join(' / ')}</p></button>`).join('')}</div>
+      ${saved.length ? `<h2 class="mt-5 mb-3">项目模板</h2><div class="harbor-tools-grid">${saved.map((item, index) => `<button class="work-panel harbor-tool-tile" data-workflow-saved="${index}"><span>${harborIcon('workflow')}<small>${item.steps.length} 个步骤</small></span><h2>${escapeHtml(item.name)}</h2><p>${escapeHtml(item.steps.map(step => step.title).join(' / '))}</p></button>`).join('')}</div>` : ''}`;
   }
   if (harborQueueFilter === 'plans' && state.activeTab === 'queue') {
     document.getElementById('executionArrangement').open = true;
@@ -393,6 +481,8 @@ function bindHarborShell() {
       renderSections(renderQueue);
       renderHarborPage();
     }
+    const saved = event.target.closest('[data-workflow-saved]')?.dataset.workflowSaved;
+    if (saved != null) showHarborWorkflowEditor(state.workbench.workflows[Number(saved)]);
     const template = event.target.closest('[data-workflow-template]')?.dataset.workflowTemplate;
     if (template != null) showHarborWorkflowEditor(harborWorkflowTemplates[Number(template)]);
   });
