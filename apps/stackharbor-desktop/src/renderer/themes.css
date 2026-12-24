@@ -1,149 +1,123 @@
-/* Each palette supplies layered surfaces, readable ink and a separate action color. */
-:root, [data-preview="midnight"] {
+/* Palette values match the supplied StackHarbor UI reference. */
+:root, [data-preview="jade"] {
   color-scheme: dark;
-  --theme-surface-950: 18 20 25;
-  --theme-surface-900: 32 35 43;
-  --theme-surface-850: 40 44 54;
-  --theme-surface-800: 50 55 66;
-  --theme-surface-700: 66 72 85;
-  --theme-panel-heading: var(--theme-surface-850);
-  --theme-sidebar: 24 27 34;
-  --theme-text: 245 246 249;
-  --theme-muted: 183 190 204;
-  --theme-line: 65 71 84;
-  --theme-outline: 105 115 135;
-  --theme-accent-300: 255 210 143;
-  --theme-accent-400: 255 211 151;
-  --theme-accent-500: 245 181 96;
-  --theme-on-accent: 47 30 10;
+  --theme-surface-950: 16 18 20;
+  --theme-surface-900: 25 28 31;
+  --theme-surface-850: 32 36 39;
+  --theme-surface-800: 37 41 45;
+  --theme-surface-700: 55 60 64;
+  --theme-panel-heading: var(--theme-surface-900);
+  --theme-sidebar: 21 23 25;
+  --theme-header: var(--theme-sidebar);
+  --theme-text: 240 242 244;
+  --theme-body: 199 204 208;
+  --theme-muted: 150 158 166;
+  --theme-faint: 129 136 144;
+  --theme-line: 43 47 51;
+  --theme-outline: 55 60 64;
+  --theme-accent-300: 85 226 178;
+  --theme-accent-400: 105 230 187;
+  --theme-accent-500: 85 226 178;
+  --theme-on-accent: 7 44 33;
 
-  --theme-success: 68 191 136;
-  --theme-success-text: 135 223 182;
-  --theme-warning: 220 169 75;
-  --theme-warning-text: 251 208 133;
-  --theme-danger: 230 115 136;
-  --theme-danger-text: 255 161 175;
-  --theme-info: 98 172 229;
-  --theme-info-text: 158 211 252;
-  --theme-verify: 147 146 231;
-  --theme-verify-text: 197 194 255;
+  --theme-success: 85 220 165;
+  --theme-success-text: 85 220 165;
+  --theme-warning: 246 187 94;
+  --theme-warning-text: 246 187 94;
+  --theme-danger: 255 121 125;
+  --theme-danger-text: 255 121 125;
+  --theme-info: 117 172 249;
+  --theme-info-text: 117 172 249;
+  --theme-verify: 178 150 254;
+  --theme-verify-text: 178 150 254;
   --theme-danger-fill: 169 43 70;
 }
 
-:root[data-theme="jade"], [data-preview="jade"] {
-  --theme-surface-950: 11 18 29;
-  --theme-surface-900: 18 30 44;
-  --theme-surface-850: 24 40 56;
-  --theme-surface-800: 32 52 70;
-  --theme-surface-700: 44 69 88;
-  --theme-sidebar: 14 24 37;
-  --theme-panel-heading: 21 35 50;
-  --theme-text: 233 243 247;
-  --theme-muted: 161 183 201;
-  --theme-line: 41 61 78;
-  --theme-outline: 91 122 143;
-  --theme-accent-300: 125 233 196;
-  --theme-accent-400: 58 218 172;
-  --theme-accent-500: 0 194 147;
-  --theme-on-accent: 5 30 32;
-  --theme-info: 65 201 250;
-  --theme-info-text: 125 218 252;
-  --theme-success-text: 125 233 196;
+:root[data-theme="midnight"], [data-preview="midnight"] {
+  --theme-surface-950: 19 19 20;
+  --theme-surface-900: 29 29 31;
+  --theme-sidebar: 25 25 27;
+  --theme-accent-300: 255 189 102;
+  --theme-accent-400: 255 197 120;
+  --theme-accent-500: 255 189 102;
+  --theme-on-accent: 55 32 5;
 }
 
 :root[data-theme="ocean"], [data-preview="ocean"] {
-  --theme-surface-950: 9 24 35;
-  --theme-surface-900: 19 42 56;
-  --theme-surface-850: 26 53 69;
-  --theme-surface-800: 33 66 82;
-  --theme-surface-700: 44 82 99;
-  --theme-sidebar: 13 33 46;
-  --theme-text: 230 247 250;
-  --theme-muted: 163 197 209;
-  --theme-line: 48 80 96;
-  --theme-outline: 83 123 142;
-  --theme-accent-300: 136 230 242;
-  --theme-accent-400: 146 236 249;
-  --theme-accent-500: 86 208 229;
-  --theme-on-accent: 4 37 50;
+  --theme-surface-950: 10 20 31;
+  --theme-surface-900: 18 34 48;
+  --theme-surface-850: 23 43 61;
+  --theme-surface-800: 28 50 70;
+  --theme-surface-700: 48 73 92;
+  --theme-sidebar: 15 27 40;
+  --theme-line: 35 55 71;
+  --theme-outline: 48 73 92;
+  --theme-accent-300: 89 214 244;
+  --theme-accent-400: 109 219 245;
+  --theme-accent-500: 89 214 244;
+  --theme-on-accent: 7 32 51;
 }
 
 :root[data-theme="dusk"], [data-preview="dusk"] {
-  --theme-surface-950: 24 20 37;
-  --theme-surface-900: 40 34 57;
-  --theme-surface-850: 50 43 70;
-  --theme-surface-800: 64 54 86;
-  --theme-surface-700: 78 68 103;
-  --theme-sidebar: 31 26 46;
-  --theme-text: 246 242 255;
-  --theme-muted: 196 185 218;
-  --theme-line: 77 66 105;
-  --theme-outline: 122 108 155;
-  --theme-accent-300: 216 195 255;
-  --theme-accent-400: 224 208 255;
-  --theme-accent-500: 192 163 252;
-  --theme-on-accent: 37 21 66;
+  --theme-surface-950: 21 20 30;
+  --theme-surface-900: 33 31 45;
+  --theme-surface-850: 46 41 63;
+  --theme-surface-800: 52 46 69;
+  --theme-surface-700: 70 65 85;
+  --theme-sidebar: 28 26 40;
+  --theme-line: 52 49 66;
+  --theme-outline: 70 65 85;
+  --theme-accent-300: 184 153 255;
+  --theme-accent-400: 193 165 255;
+  --theme-accent-500: 184 153 255;
+  --theme-on-accent: 33 18 56;
 }
 
-:root[data-scheme="light"] {
+:root[data-scheme="light"], [data-preview="paper"], [data-preview="sage"], [data-preview="sand"] {
   color-scheme: light;
-  --theme-on-accent: 255 255 255;
-  --theme-success: 32 130 89;
-  --theme-success-text: 17 96 62;
-  --theme-warning: 170 106 18;
-  --theme-warning-text: 125 73 7;
-  --theme-danger: 184 55 82;
-  --theme-danger-text: 153 31 58;
-  --theme-info: 42 111 172;
-  --theme-info-text: 26 83 140;
-  --theme-verify: 90 86 168;
-  --theme-verify-text: 73 60 142;
-}
-
-:root[data-theme="paper"], [data-preview="paper"] {
-  --theme-surface-950: 237 242 250;
+  --theme-surface-950: 246 247 250;
   --theme-surface-900: 255 255 255;
-  --theme-surface-850: 245 248 254;
-  --theme-surface-800: 224 233 250;
-  --theme-surface-700: 209 222 245;
-  --theme-sidebar: 225 233 247;
-  --theme-text: 22 35 59;
-  --theme-muted: 69 86 114;
-  --theme-line: 194 208 232;
-  --theme-outline: 117 137 174;
-  --theme-accent-300: 27 65 164;
-  --theme-accent-400: 28 65 173;
-  --theme-accent-500: 40 85 205;
+  --theme-surface-850: 244 246 248;
+  --theme-surface-800: 239 242 246;
+  --theme-surface-700: 213 218 226;
+  --theme-sidebar: 255 255 255;
+  --theme-header: 251 252 254;
+  --theme-text: 25 31 41;
+  --theme-body: 69 79 92;
+  --theme-muted: 100 113 129;
+  --theme-faint: 112 125 140;
+  --theme-line: 226 229 235;
+  --theme-outline: 213 218 226;
+  --theme-accent-300: 35 95 215;
+  --theme-accent-400: 61 114 220;
+  --theme-accent-500: 35 95 215;
+  --theme-on-accent: 255 255 255;
+  --theme-success: 0 140 98;
+  --theme-success-text: 0 140 98;
+  --theme-warning: 180 106 10;
+  --theme-warning-text: 180 106 10;
+  --theme-danger: 204 66 77;
+  --theme-danger-text: 204 66 77;
+  --theme-info: 44 105 195;
+  --theme-info-text: 44 105 195;
+  --theme-verify: 134 82 197;
+  --theme-verify-text: 134 82 197;
 }
 
 :root[data-theme="sage"], [data-preview="sage"] {
-  --theme-surface-950: 232 242 239;
-  --theme-surface-900: 253 255 254;
-  --theme-surface-850: 241 248 246;
-  --theme-surface-800: 218 235 230;
-  --theme-surface-700: 199 224 217;
-  --theme-sidebar: 214 232 225;
-  --theme-text: 18 48 45;
-  --theme-muted: 57 88 83;
-  --theme-line: 182 211 202;
-  --theme-outline: 104 144 134;
-  --theme-accent-300: 4 86 77;
-  --theme-accent-400: 4 88 79;
-  --theme-accent-500: 5 112 100;
+  --theme-surface-950: 244 248 246;
+  --theme-header: 249 252 250;
+  --theme-line: 220 231 226;
+  --theme-accent-300: 0 133 99;
+  --theme-accent-400: 0 117 87;
+  --theme-accent-500: 0 133 99;
 }
 
 :root[data-theme="sand"], [data-preview="sand"] {
-  --theme-surface-950: 246 239 233;
-  --theme-surface-900: 255 254 252;
-  --theme-surface-850: 252 246 241;
-  --theme-surface-800: 244 226 216;
-  --theme-surface-700: 233 208 196;
-  --theme-sidebar: 237 222 211;
-  --theme-text: 52 36 34;
-  --theme-muted: 102 75 69;
-  --theme-line: 220 197 184;
-  --theme-outline: 158 118 105;
-  --theme-accent-300: 138 47 32;
-  --theme-accent-400: 153 49 32;
-  --theme-accent-500: 180 64 38;
+  --theme-surface-950: 250 247 243;
+  --theme-header: 255 252 250;
+  --theme-line: 233 225 218;
+  --theme-accent-300: 194 87 38;
+  --theme-accent-400: 172 77 34;
+  --theme-accent-500: 194 87 38;
 }

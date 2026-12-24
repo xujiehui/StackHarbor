@@ -1,14 +1,17 @@
 'use strict';
 
 const aiTeam = (() => {
-  const fieldClass = 'w-full bg-obsidian-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200';
+  const fieldClass = 'harbor-ai-control w-full bg-obsidian-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200';
   const kindLabels = { plan: '规划', execute: '执行', review: '审查' };
   const directoryLabels = { roles: '角色与提示词', skills: 'Skills', servers: 'MCP 连接', accounts: '账号状态' };
+  const roleFilters = { all: '全部角色', plan: '规划', execute: '执行', review: '审查', personal: '个人角色', enabled: '项目已启用' };
   let store = { version: 1, revision: 0, roles: [], skills: [], servers: [], accounts: [], projects: {} };
   let initialized = false;
   let initialization = null;
   let loadingError = '';
   let directory = 'roles';
+  let roleFilter = 'all';
+  let roleEditorOpen = false;
   let selectedId = '';
   let draft = null;
   let draftChanged = false;
@@ -199,8 +202,15 @@ const aiTeam = (() => {
     return button;
   }
 
+  function appendIcon(parent, name, classes = '') {
+    const icon = appendElement(parent, 'i', '', `harbor-ai-icon ${classes}`);
+    icon.setAttribute('data-lucide', name);
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
   function appendField(parent, label, name, value, options = {}) {
-    const wrapper = appendElement(parent, 'label', label, 'block space-y-2 text-sm');
+    const wrapper = appendElement(parent, 'label', label, 'harbor-ai-field block space-y-2 text-sm');
     const control = appendElement(wrapper, options.multiline ? 'textarea' : 'input', '', fieldClass + (options.mono ? ' font-mono' : ''));
     control.name = name;
     control.value = value ?? '';
@@ -215,7 +225,7 @@ const aiTeam = (() => {
   }
 
   function appendSelect(parent, label, name, value, choices, disabled, onchange) {
-    const wrapper = appendElement(parent, 'label', label, 'block space-y-2 text-sm');
+    const wrapper = appendElement(parent, 'label', label, 'harbor-ai-field block space-y-2 text-sm');
     const select = appendElement(wrapper, 'select', '', fieldClass);
     select.name = name;
     for (const choice of choices) {
@@ -230,7 +240,7 @@ const aiTeam = (() => {
   }
 
   function appendCheckbox(parent, text, checked, disabled, onchange) {
-    const label = appendElement(parent, 'label', '', 'flex items-start gap-2 text-sm break-words');
+    const label = appendElement(parent, 'label', '', 'harbor-ai-check flex items-start gap-2 text-sm break-words');
     const control = appendElement(label, 'input');
     control.type = 'checkbox';
     control.checked = Boolean(checked);
@@ -241,7 +251,7 @@ const aiTeam = (() => {
   }
 
   function appendPanel(parent, title, description, iconName) {
-    const panel = appendElement(parent, 'section', '', 'work-panel');
+    const panel = appendElement(parent, 'section', '', 'work-panel harbor-ai-panel');
     const heading = appendElement(panel, 'div', '', 'panel-heading');
     const titleRow = appendElement(heading, 'div', '', 'panel-title');
     if (iconName) {
@@ -269,6 +279,7 @@ const aiTeam = (() => {
   function selectEntry(identifier, nextDirectory = directory) {
     if (pendingAction || !canLeaveDraft()) return;
     directory = nextDirectory;
+    roleEditorOpen = directory === 'roles' && Boolean(identifier);
     selectedId = identifier || store[directory]?.[0]?.id || '';
     draft = selectedId ? structuredClone(store[directory]?.find(entry => entry.id === selectedId) || null) : null;
     draftChanged = false;
@@ -289,6 +300,7 @@ const aiTeam = (() => {
     } else if (directory === 'skills') draft = { id: identifier, name: '', body: '', enabled: true };
     else draft = { id: identifier, name: '', url: '', tools: [], enabled: true };
     selectedId = identifier;
+    roleEditorOpen = directory === 'roles';
     draftChanged = true;
     draftError = '';
     notice = '';
@@ -343,7 +355,7 @@ const aiTeam = (() => {
   }
 
   function appendPermissionFields(parent, permissions, disabled, onchange, options = {}) {
-    const section = appendElement(parent, 'fieldset', '', 'space-y-3');
+    const section = appendElement(parent, 'fieldset', '', 'harbor-ai-permissions space-y-3');
     appendElement(section, 'legend', '申请的项目权限', 'font-semibold text-sm');
     const flags = appendElement(section, 'div', '', 'flex flex-wrap gap-4');
     appendCheckbox(flags, '读取项目文件', permissions.read, disabled, checked => onchange('read', checked));
@@ -361,7 +373,7 @@ const aiTeam = (() => {
   }
 
   function appendChecklist(parent, title, choices, selected, disabled, onchange) {
-    const section = appendElement(parent, 'fieldset', '', 'space-y-2');
+    const section = appendElement(parent, 'fieldset', '', 'harbor-ai-checklist space-y-2');
     appendElement(section, 'legend', title, 'font-semibold text-sm');
     const completeChoices = [...choices];
     for (const identifier of selected) {
@@ -377,12 +389,18 @@ const aiTeam = (() => {
   }
 
   function renderRoleEditor(parent, disabled) {
-    appendField(parent, '角色名称', 'name', draft.name, { disabled, required: true, maximum: 100, onchange: value => setDraftValue('name', value) });
-    const defaults = appendElement(parent, 'div', '', 'grid grid-cols-1 sm:grid-cols-2 gap-4');
-    appendSelect(defaults, '职责', 'kind', draft.kind, Object.entries(kindLabels).map(([value, label]) => ({ value, label })), disabled, value => {
+    const identity = appendElement(parent, 'div', '', 'harbor-ai-two');
+    appendField(identity, '角色名称', 'name', draft.name, { disabled, required: true, maximum: 100, onchange: value => setDraftValue('name', value) });
+    appendSelect(identity, '职责', 'kind', draft.kind, Object.entries(kindLabels).map(([value, label]) => ({ value, label })), disabled, value => {
       if (value !== 'execute') { draft.permissions.write = false; draft.permissions.commands = []; }
       setDraftValue('kind', value); render(true);
     });
+    appendField(parent, '角色提示词 / Instructions', 'instructions', draft.instructions, { disabled, multiline: true, rows: 3,
+      maximum: 20000, onchange: value => setDraftValue('instructions', value) });
+    const contracts = appendElement(parent, 'div', '', 'harbor-ai-two');
+    appendField(contracts, '输入约定', 'input', draft.input, { disabled, multiline: true, maximum: 8000, onchange: value => setDraftValue('input', value) });
+    appendField(contracts, '输出约定', 'output', draft.output, { disabled, multiline: true, maximum: 8000, onchange: value => setDraftValue('output', value) });
+    const defaults = appendElement(parent, 'div', '', 'harbor-ai-two');
     appendSelect(defaults, '默认执行器', 'provider', draft.provider,
       [{ value: 'codex', label: 'Codex CLI' }, { value: 'claude', label: 'Claude Code' }], disabled, value => {
         const previousProvider = draft.provider;
@@ -394,12 +412,7 @@ const aiTeam = (() => {
       placeholder: '留空沿用项目路由 / 全局默认', onchange: value => setDraftValue('model', value) });
     const accounts = store.accounts.filter(account => account.provider === draft.provider).map(account => ({ value: account.id, label: `${account.name} · ${account.source}` }));
     if (!accounts.some(account => account.value === draft.accountId)) accounts.push({ value: draft.accountId, label: `${draft.accountId}（状态待检查）` });
-    appendSelect(defaults, '账号来源引用', 'accountId', draft.accountId, accounts, disabled, value => setDraftValue('accountId', value));
-    appendField(parent, '角色提示词 / Instructions', 'instructions', draft.instructions, { disabled, multiline: true, rows: 6,
-      maximum: 20000, onchange: value => setDraftValue('instructions', value) });
-    const contracts = appendElement(parent, 'div', '', 'grid grid-cols-1 sm:grid-cols-2 gap-4');
-    appendField(contracts, '输入约定', 'input', draft.input, { disabled, multiline: true, maximum: 8000, onchange: value => setDraftValue('input', value) });
-    appendField(contracts, '输出约定', 'output', draft.output, { disabled, multiline: true, maximum: 8000, onchange: value => setDraftValue('output', value) });
+    appendSelect(parent, '账号来源引用', 'accountId', draft.accountId, accounts, disabled, value => setDraftValue('accountId', value));
     appendPermissionFields(parent, draft.permissions, disabled, (name, value) => {
       draft.permissions[name] = value;
       if (name === 'write' && !value) draft.permissions.commands = [];
@@ -534,27 +547,153 @@ const aiTeam = (() => {
     appendElement(content, 'p', '检查不会请求模型、修改 CLI 配置或启用 CLI 自带的 Skills、MCP、Hooks、Plugins。账号仍需在项目中显式授权。', 'text-xs text-slate-400');
   }
 
-  function renderDirectory(parent) {
-    const split = appendElement(parent, 'div', '', 'review-split');
-    const listPanel = appendPanel(split, directoryLabels[directory], '全局目录 · 登记不等于项目授权', directory === 'roles' ? 'users' : directory === 'skills' ? 'book-open' : 'plug');
-    const list = appendElement(listPanel, 'div', '', 'p-3 space-y-2');
-    appendButton(list, directory === 'roles' ? '新建角色' : directory === 'skills' ? '新建 Skill' : '登记 MCP 连接', () => createDraft(), { disabled: !canModify() });
-    for (const entry of store[directory]) {
-      const button = appendButton(list, '', () => selectEntry(entry.id), { disabled: Boolean(pendingAction) });
-      button.className = 'work-entry w-full text-left rounded-lg bg-obsidian-850 text-sm';
-      button.setAttribute('aria-current', String(selectedId === entry.id));
-      appendElement(button, 'span', entry.name, 'block font-medium break-words');
-      appendElement(button, 'span', [`v${entry.version}`, entry.preset ? '系统预设' : '个人定义', entry.enabled === false ? '已停用' : '已启用',
-        directory === 'roles' && kindLabels[entry.kind]].filter(Boolean).join(' · '), 'block text-xs text-slate-400');
+  function renderRoleCards(parent) {
+    const grantedRoles = store.projects[getProjectPath()]?.roleIds || [];
+    const roles = store.roles.filter(role => {
+      if (roleFilter === 'all') return true;
+      if (roleFilter === 'personal') return !role.preset;
+      if (roleFilter === 'enabled') return role.enabled !== false && grantedRoles.includes(role.id);
+      return role.kind === roleFilter;
+    });
+    const grid = appendElement(parent, 'div', '', 'harbor-team-grid');
+    for (const role of roles) {
+      const enabled = role.enabled !== false && grantedRoles.includes(role.id);
+      const card = appendButton(grid, '', () => selectEntry(role.id), { disabled: Boolean(pendingAction) });
+      card.className = 'harbor-role-card';
+      card.setAttribute('data-team-role', role.id);
+      const heading = appendElement(card, 'div', '', 'harbor-ai-between');
+      const badge = appendElement(heading, 'span', '', `harbor-ai-badge harbor-ai-kind-${role.kind}`);
+      appendIcon(badge, { plan: 'clipboard-list', execute: 'code-2', review: 'shield-check' }[role.kind]);
+      appendElement(badge, 'span', kindLabels[role.kind]);
+      const status = appendElement(heading, 'span', '', 'harbor-role-status');
+      if (enabled) appendElement(status, 'span', '', 'harbor-ai-dot');
+      let statusLabel = role.preset ? '预设' : '个人';
+      if (enabled) statusLabel = '已启用';
+      else if (role.enabled === false) statusLabel = '已停用';
+      appendElement(status, 'span', statusLabel);
+      appendElement(card, 'h2', role.name);
+      appendElement(card, 'p', role.instructions || '尚未填写角色职责与提示词。', 'harbor-role-description');
+      const metadata = appendElement(card, 'div', '', 'harbor-role-metadata');
+      appendIcon(metadata, role.provider === 'claude' ? 'asterisk' : 'terminal', `harbor-ai-provider-${role.provider}`);
+      appendElement(metadata, 'span', `${role.provider === 'claude' ? 'Claude Code' : 'Codex CLI'} · ${role.kind === 'execute' && role.permissions?.write ? '需授权写入' : '只读'}`);
+      appendElement(metadata, 'span', `v${role.version}`, 'harbor-role-version');
     }
-    if (!store[directory].length) appendElement(list, 'p', '目录为空，可先创建全局定义，再为项目单独授权。', 'empty-state text-sm text-slate-400');
-    const detail = appendPanel(split, draft?.name || '定义详情', draft?.preset ? '系统预设只读，可复制为个人角色后编辑。' :
+    if (!roles.length) {
+      const empty = appendElement(grid, 'div', '', 'harbor-ai-empty');
+      appendIcon(empty, 'users');
+      appendElement(empty, 'h3', roleFilter === 'personal' ? '暂无个人角色' : roleFilter === 'enabled' ? '当前项目暂无已启用角色' : '暂无匹配角色');
+      appendElement(empty, 'p', roleFilter === 'enabled' ? '在项目授权中明确启用角色；全局登记不会自动授予项目权限。' : '复制一份预设，或创建自己的角色。');
+      appendButton(empty, roleFilter === 'enabled' ? '当前项目授权' : '新建角色', roleFilter === 'enabled' ? showProjectAccess : () => createDraft(),
+        { disabled: roleFilter === 'enabled' ? !getProjectPath() || Boolean(pendingAction) || Boolean(loadingError) : !canModify() });
+    }
+  }
+
+  function renderDirectoryNavigation(parent) {
+    const toolbar = appendElement(parent, 'div', '', 'harbor-team-toolbar');
+    if (directory === 'roles') {
+      const filters = appendElement(toolbar, 'nav', '', 'harbor-team-tabs');
+      filters.setAttribute('aria-label', '角色类型筛选');
+      for (const [identifier, label] of Object.entries(roleFilters)) {
+        const button = appendButton(filters, label, () => {
+          if (pendingAction || !canLeaveDraft()) return;
+          roleFilter = identifier;
+          roleEditorOpen = false;
+          render(true);
+        }, { disabled: Boolean(pendingAction) });
+        button.className = 'harbor-team-tab';
+        button.setAttribute('aria-pressed', String(roleFilter === identifier));
+      }
+    }
+    const menu = directory === 'roles' ? appendElement(toolbar, 'details', '', 'harbor-team-capabilities') : toolbar;
+    if (directory === 'roles') {
+      const summary = appendElement(menu, 'summary', '', 'harbor-ai-link');
+      summary.setAttribute('aria-label', '能力管理');
+      appendIcon(summary, 'sliders-horizontal');
+      appendElement(summary, 'span', '能力管理');
+      appendIcon(summary, 'chevron-down');
+    }
+    const navigation = appendElement(menu, 'nav', '', directory === 'roles' ? 'harbor-team-capability-menu' : 'harbor-team-tabs harbor-directory-tabs');
+    navigation.setAttribute('aria-label', 'AI 能力目录');
+    for (const [identifier, label] of Object.entries(directoryLabels)) {
+      const button = appendButton(navigation, label, () => selectEntry('', identifier), { disabled: Boolean(pendingAction) });
+      button.className = directory === 'roles' ? 'harbor-ai-menu-item' : 'harbor-team-tab';
+      button.setAttribute('data-team-directory', identifier);
+      button.setAttribute('aria-pressed', String(directory === identifier));
+    }
+    const reload = appendButton(directory === 'roles' ? navigation : toolbar, pendingAction === 'load' ? '正在加载…' : '重新加载', () => {
+      if (pendingAction || !canLeaveDraft()) return;
+      draft = null; draftChanged = false; roleEditorOpen = false; initialize();
+    }, { disabled: Boolean(pendingAction) || isExecutionLocked() });
+    reload.className = directory === 'roles' ? 'harbor-ai-menu-item' : 'secondary-button';
+  }
+
+  function renderDirectory(parent) {
+    const rolesDirectory = directory === 'roles';
+    const split = rolesDirectory ? parent : appendElement(parent, 'div', '', 'review-split harbor-ai-directory');
+    if (rolesDirectory) renderRoleCards(parent);
+    else {
+      const listPanel = appendPanel(split, directoryLabels[directory], '全局目录 · 登记不等于项目授权', directory === 'skills' ? 'book-open' : 'plug');
+      const list = appendElement(listPanel, 'div', '', 'p-3 space-y-2');
+      appendButton(list, directory === 'skills' ? '新建 Skill' : '登记 MCP 连接', () => createDraft(), { disabled: !canModify() });
+      for (const entry of store[directory]) {
+        const button = appendButton(list, '', () => selectEntry(entry.id), { disabled: Boolean(pendingAction) });
+        button.className = 'work-entry w-full text-left rounded-lg bg-obsidian-850 text-sm';
+        button.setAttribute('aria-current', String(selectedId === entry.id));
+        appendElement(button, 'span', entry.name, 'block font-medium break-words');
+        appendElement(button, 'span', [`v${entry.version}`, entry.preset ? '系统预设' : '个人定义', entry.enabled === false ? '已停用' : '已启用'].join(' · '), 'block text-xs text-slate-400');
+      }
+      if (!store[directory].length) appendElement(list, 'p', '目录为空，可先创建全局定义，再为项目单独授权。', 'empty-state text-sm text-slate-400');
+    }
+    const overlay = rolesDirectory ? appendElement(parent, 'div', '', 'harbor-role-overlay') : null;
+    const closeEditor = () => {
+      if (pendingAction || !canLeaveDraft()) return;
+      roleEditorOpen = false;
+      render(true);
+    };
+    if (overlay) {
+      overlay.hidden = !roleEditorOpen;
+      overlay.onclick = event => { if (event.target === overlay) closeEditor(); };
+    }
+    let detailTitle = draft?.name || '定义详情';
+    if (rolesDirectory) detailTitle = draft?.preset ? `预设角色 · ${draft.name}` : draft?.version ? '编辑个人角色' : '新建角色';
+    const detail = appendPanel(overlay || split, detailTitle, draft?.preset ? '系统预设只读，可复制为个人角色后编辑。' :
       draft?.version ? `当前 v${draft.version} · 保存生成新版本，不覆盖历史快照。` : '新定义 · 保存后才进入全局目录', 'sliders-horizontal');
+    if (overlay) {
+      detail.classList.add('harbor-role-editor');
+      detail.setAttribute('role', 'dialog');
+      detail.setAttribute('aria-modal', 'true');
+      detail.setAttribute('aria-label', draft?.preset ? `预设角色 · ${draft.name}` : '角色编辑');
+      detail.tabIndex = -1;
+      const close = appendButton(detail.children[0], '', closeEditor, { disabled: Boolean(pendingAction) });
+      close.className = 'harbor-ai-close';
+      close.setAttribute('aria-label', '关闭角色编辑');
+      appendIcon(close, 'x');
+      overlay.onkeydown = event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeEditor();
+          return;
+        }
+        if (event.key !== 'Tab') return;
+        const controls = [...detail.querySelectorAll('button, input, select, textarea, summary')]
+          .filter(control => !control.disabled && control.getClientRects().length);
+        const first = controls[0] || detail;
+        const last = controls.at(-1) || detail;
+        if (event.shiftKey && [first, detail].includes(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && [last, detail].includes(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+    }
     if (!draft) {
       appendElement(detail, 'p', '选择一个条目查看，或创建新的全局定义。未选项目也可管理目录。', 'p-5 text-sm text-slate-400');
       return;
     }
-    const form = appendElement(detail, 'form', '', 'p-5 space-y-4');
+    const form = appendElement(detail, 'form', '', 'harbor-ai-editor-form p-5 space-y-4');
     appendElement(form, 'p', `稳定标识：${draft.id}`, 'font-mono text-xs text-slate-400 break-all');
     const disabled = !canModify() || Boolean(draft.preset);
     if (directory === 'roles') renderRoleEditor(form, disabled);
@@ -587,41 +726,41 @@ const aiTeam = (() => {
     }
     if (directory === 'roles') appendButton(actions, '复制为个人角色', () => createDraft(draft), { disabled: !canModify() });
     form.onsubmit = event => { event.preventDefault(); if (!disabled) return saveEntry(); };
+    if (overlay && !overlay.hidden) queueMicrotask(() => detail.focus());
   }
 
   function render(force = false) {
     const root = document.getElementById('view-team');
     if (!root) return;
-    const signature = JSON.stringify([initialized, loadingError, directory, selectedId, store.revision, getProjectPath(), isExecutionLocked(), pendingAction, notice, draftError]);
+    const signature = JSON.stringify([initialized, loadingError, directory, roleFilter, roleEditorOpen, selectedId, store.revision, getProjectPath(), isExecutionLocked(), pendingAction, notice, draftError]);
     if (!force && root === renderedRoot && renderedSignature === signature) { syncProjectDialogLock(); refreshTaskFieldLock(); return; }
     renderedRoot = root;
     renderedSignature = signature;
     root.replaceChildren();
-    const intro = appendElement(root, 'div', '', 'view-intro');
+    const intro = appendElement(root, 'div', '', 'view-intro harbor-ai-title');
     const introduction = appendElement(intro, 'div');
-    appendElement(introduction, 'h1', 'AI 团队与能力中心');
-    appendElement(introduction, 'p', '全局维护角色、提示词与能力；每个项目单独授权，执行前由主进程复核。', 'view-description');
-    const actions = appendElement(intro, 'div', '', 'flex flex-wrap gap-2');
-    appendButton(actions, '当前项目授权', showProjectAccess, { disabled: !initialized || Boolean(loadingError) || !getProjectPath() || Boolean(pendingAction) });
-    appendButton(actions, pendingAction === 'load' ? '正在加载…' : '重新加载', () => {
-      if (pendingAction || !canLeaveDraft()) return;
-      draft = null; draftChanged = false; initialize();
-    }, { disabled: Boolean(pendingAction) || isExecutionLocked() });
-    if (!getProjectPath()) appendElement(root, 'p', '未选择本地项目：可管理全局目录；项目授权入口暂不可用。', 'text-sm text-slate-400');
-    if (isExecutionLocked()) appendElement(root, 'p', '批次、后台执行或项目操作进行中：团队定义与授权仅可查看，结束后才能修改。', 'work-panel p-4 text-sm text-amber-300').setAttribute('role', 'status');
+    appendElement(introduction, 'h1', 'AI 团队');
+    const actions = appendElement(intro, 'div', '', 'harbor-ai-actions');
+    const access = appendButton(actions, '', showProjectAccess, { disabled: !initialized || Boolean(loadingError) || !getProjectPath() || Boolean(pendingAction) });
+    appendIcon(access, 'shield-check');
+    appendElement(access, 'span', '当前', 'harbor-ai-visually-hidden');
+    appendElement(access, 'span', '项目授权');
+    const create = appendButton(actions, '', () => {
+      if (directory !== 'roles') selectEntry('', 'roles');
+      if (directory === 'roles') createDraft();
+    }, { primary: true, disabled: !canModify() });
+    appendIcon(create, 'plus');
+    appendElement(create, 'span', '新建角色');
+    if (!getProjectPath()) appendElement(root, 'p', '未选择本地项目：可管理全局目录；项目授权入口暂不可用。', 'harbor-ai-notice');
+    if (isExecutionLocked()) appendElement(root, 'p', '批次、后台执行或项目操作进行中：团队定义与授权仅可查看，结束后才能修改。', 'harbor-ai-notice harbor-ai-warning').setAttribute('role', 'status');
     if (!initialized || pendingAction === 'load') {
       const loading = appendElement(root, 'section', '正在加载本机团队目录…', 'work-panel p-5 text-sm text-slate-400');
       loading.setAttribute('aria-busy', 'true');
       return;
     }
-    if (loadingError) appendElement(root, 'p', loadingError, 'work-panel p-4 text-sm text-amber-300').setAttribute('role', 'alert');
-    const navigation = appendElement(root, 'nav', '', 'flex flex-wrap gap-2');
-    navigation.setAttribute('aria-label', 'AI 能力目录');
-    for (const [identifier, label] of Object.entries(directoryLabels)) {
-      const button = appendButton(navigation, label, () => selectEntry('', identifier), { disabled: Boolean(pendingAction) });
-      button.setAttribute('aria-pressed', String(directory === identifier));
-      if (directory === identifier) button.className = 'primary-button';
-    }
+    if (loadingError) appendElement(root, 'p', loadingError, 'harbor-ai-notice harbor-ai-warning').setAttribute('role', 'alert');
+    if (notice && directory === 'roles' && !roleEditorOpen) appendElement(root, 'p', notice, 'harbor-ai-notice').setAttribute('role', 'status');
+    renderDirectoryNavigation(root);
     if (directory === 'accounts') renderAccounts(root);
     else renderDirectory(root);
     syncProjectDialogLock();
@@ -649,15 +788,15 @@ const aiTeam = (() => {
     const requestedGrant = buildProjectGrant(store.projects[repoPath] || {});
     const dialog = document.createElement('dialog');
     dialog.id = 'aiTeamProjectAccess';
-    dialog.className = 'modal-surface max-w-2xl m-auto';
+    dialog.className = 'modal-surface harbor-ai-dialog harbor-ai-grants max-w-2xl m-auto';
     dialog.setAttribute('aria-label', '当前项目 AI 团队授权');
     const heading = appendElement(dialog, 'div', '', 'modal-heading');
     const title = appendElement(heading, 'div');
     appendElement(title, 'h2', '项目 AI 团队授权');
     appendElement(title, 'p', repoPath, 'break-all');
-    const form = appendElement(dialog, 'form', '', 'p-5 space-y-4 text-sm');
-    appendElement(form, 'p', '以下勾选仅适用于此本地项目。新项目默认不启用角色、账号、Skill 或 MCP；连接测试不会改变授权。', 'text-slate-400');
-    const fields = appendElement(form, 'fieldset', '', 'space-y-4');
+    const form = appendElement(dialog, 'form', '', 'harbor-ai-editor-form p-5 space-y-4 text-sm');
+    appendElement(form, 'p', '以下勾选仅适用于此本地项目。新项目默认不启用角色、账号、Skill 或 MCP；连接测试不会改变授权。', 'harbor-ai-grant-note text-slate-400');
+    const fields = appendElement(form, 'fieldset', '', 'harbor-ai-grant-fields space-y-4');
     const choicesByField = {
       roleIds: ['角色', store.roles.map(role => ({ value: role.id, label: `${role.name} · v${role.version}${role.enabled === false ? '（已停用）' : ''}` }))],
       providers: ['执行器', [{ value: 'codex', label: 'Codex CLI' }, { value: 'claude', label: 'Claude Code' }]],

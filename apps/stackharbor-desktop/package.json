@@ -16,6 +16,8 @@
     "test:codex-tools": "node tests/codex-tools-smoke.cjs",
     "test:codex-https": "node tests/codex-https-smoke.cjs",
     "test:electron": "npm run build:renderer && electron tests/desktop-smoke.cjs",
+    "test:ui": "npm run build:renderer && electron tests/ui-reference-smoke.cjs",
+    "test:chat-ui": "npm run build:renderer && electron tests/conversation-v2-smoke.cjs",
     "test:task-cleanup": "npm run build:renderer && electron tests/task-cleanup-smoke.cjs",
     "predist:mac-intel": "npm run build:renderer",
     "dist:mac-intel": "electron-builder --mac dmg zip --x64",

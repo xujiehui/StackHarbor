@@ -67,6 +67,7 @@ function createRequirementDraft(text, conversationId = null, fields = {}, separa
   const source = fields.source?.trim() || (conversationId ? 'AI 对话' : '手工录入');
   const requirement = {
     id: `R-${crypto.randomUUID()}`, conversationId, source,
+    ...(conversationId && Number.isInteger(fields.conversationMessageIndex) ? { conversationMessageIndex: fields.conversationMessageIndex } : {}),
     title: text.trim().split('\n')[0].slice(0, 80),
     versions: [{ version: 1, original: text, source, goal: fields.goal || '', scope: fields.scope || '',
       exclusions: fields.exclusions || '', sharedCriteria: fields.sharedCriteria, acceptanceCriteria: fields.acceptanceCriteria || [],
@@ -204,11 +205,12 @@ function requirementElement(parent, tag, text, className = '') {
 }
 
 function requirementButton(parent, label, action) {
-  const button = requirementElement(parent, 'button', label, 'rounded-lg border border-slate-700 px-3 py-2 text-sky-400');
+  const button = requirementElement(parent, 'button', label, 'harbor-requirement-button');
   button.type = 'button';
   button.onclick = () => {
     try { action(); } catch (error) { showToast(error.message, 'amber'); }
   };
+  return button;
 }
 
 function editRequirement(requirement, initialText = '', onCreated) {
@@ -217,13 +219,14 @@ function editRequirement(requirement, initialText = '', onCreated) {
   const separate = key && requirementRunLocked();
   if (requirement && !project.requirements.includes(requirement)) throw new Error('项目或版本已变化，请重新打开。');
   const previous = requirement?.versions.at(-1) || { original: initialText, goal: '', scope: '', exclusions: '', acceptanceCriteria: [], plan: [] };
-  const dialog = requirementElement(document.body, 'dialog', '', 'modal-surface m-auto max-w-2xl p-5 text-sm text-slate-200 space-y-3');
+  const dialog = requirementElement(document.body, 'dialog', '', 'modal-surface harbor-requirement-dialog harbor-requirement-editor');
   dialog.id = 'requirementEditor';
   dialog.onclose = () => dialog.remove();
-  requirementElement(dialog, 'strong', separate ? '另存独立草稿，运行结束后手动导入' : requirement ? `${requirement.title} · 另存为 v${previous.version + 1}` : '新建需求草稿');
+  requirementElement(dialog, 'strong', separate ? '另存独立草稿，运行结束后手动导入' : requirement ? `${requirement.title} · 另存为 v${previous.version + 1}` : '新建需求', 'harbor-requirement-dialog-title');
+  requirementElement(dialog, 'p', `目标项目 · ${activeRepo?.name || (demoMode ? '演示项目' : '本地项目')}。保存与入队均不会自动执行。`, 'harbor-requirement-dialog-subtitle');
   function field(label, value, rows = 2) {
-    const wrapper = requirementElement(dialog, 'label', label, 'block text-slate-400');
-    const input = requirementElement(wrapper, 'textarea', '', 'block w-full rounded-lg bg-obsidian-950 p-2 text-slate-200');
+    const wrapper = requirementElement(dialog, 'label', label, 'harbor-requirement-field');
+    const input = requirementElement(wrapper, 'textarea', '', 'harbor-requirement-input');
     input.rows = rows;
     input.maxLength = 100000;
     input.value = value;
@@ -241,16 +244,16 @@ function editRequirement(requirement, initialText = '', onCreated) {
     structured ? JSON.stringify(previous.plan.map(row => row.draft), null, 2) :
       previous.plan.map(row => [row.title, row.parent || '', row.risk, row.indexes.join(',')].join(' | ')).join('\n'), 5);
   plan.placeholder = '列表按状态筛选 | | 分页重置 | 1\n导出遵循筛选 | 1 | 参数一致性 | 2';
-  const toolbar = requirementElement(dialog, 'div', '', 'flex flex-wrap gap-2 items-center');
+  const toolbar = requirementElement(dialog, 'div', '', 'harbor-requirement-import-toolbar');
   const file = requirementElement(toolbar, 'input', '', 'text-xs max-w-full');
   file.type = 'file';
   file.accept = '.md,.markdown,.json';
   file.setAttribute('aria-label', '本地导入 Markdown 或 JSON');
-  const warning = requirementElement(dialog, 'p', '', 'text-amber-400');
+  const warning = requirementElement(dialog, 'p', '', 'harbor-requirement-warning');
   warning.setAttribute('role', 'status');
   function roleSelector(label, kind, selected) {
-    const wrapper = requirementElement(dialog, 'label', label, 'block text-xs text-slate-400');
-    const select = requirementElement(wrapper, 'select', '', 'block w-full rounded-lg bg-obsidian-950 border border-slate-700 p-2');
+    const wrapper = requirementElement(dialog, 'label', label, 'harbor-requirement-field');
+    const select = requirementElement(wrapper, 'select', '', 'harbor-requirement-input');
     requirementElement(select, 'option', '不选择角色').value = '';
     const roles = typeof aiTeam !== 'undefined' ? aiTeam.getRoles(kind) : [];
     for (const role of roles) requirementElement(select, 'option', `${role.name} v${role.version}`).value = role.id;
@@ -317,7 +320,7 @@ function editRequirement(requirement, initialText = '', onCreated) {
     });
   }
   requirementButton(dialog, '取消', () => dialog.close());
-  requirementButton(dialog, separate ? '另存到独立草稿箱' : requirement ? '保存新版本，不入队' : '保存草稿，不入队', () => {
+  const saveButton = requirementButton(dialog, separate ? '另存到独立草稿箱' : requirement ? '保存新版本，不入队' : '保存草稿，不入队', () => {
     try {
       ensureCurrent();
       if (!original.value.trim()) throw new Error('请填写需求原文。');
@@ -338,6 +341,7 @@ function editRequirement(requirement, initialText = '', onCreated) {
       saveRequirementChanges();
     } catch (error) { warning.textContent = error.message; }
   });
+  saveButton.className += ' is-primary';
   dialog.showModal();
 }
 
@@ -404,57 +408,179 @@ function renderRequirements() {
     project = checkRequirementProject();
     key = requirementDraftKey();
   } catch (error) { root.textContent = error.message; return; }
-  const panel = 'rounded-xl border border-slate-700 bg-obsidian-900 p-4 space-y-3 text-sm text-slate-200';
   const owner = key || project.requirements;
   const locked = key && requirementRunLocked();
+  const sessions = renderRequirements.sessions ??= new Map();
+  if (!sessions.has(owner)) sessions.set(owner, { filter: 'all', search: '' });
+  const session = sessions.get(owner);
   // 后台快照会替换整个项目对象，保持同仓输入框挂载，避免打断输入法。
   if (root.firstElementChild?.ownerKey !== owner) {
     root.replaceChildren();
-    const entry = requirementElement(root, 'section', '', panel);
+    const entry = requirementElement(root, 'section', '', 'harbor-requirement-entry');
     entry.ownerKey = owner;
-    requirementElement(entry, 'strong', `新建需求 · ${demoMode ? '演示项目' : '本地项目'}`);
-    const input = requirementElement(entry, 'textarea', '', 'block w-full rounded-lg bg-obsidian-950 p-3');
-    input.placeholder = '描述需求，例如：订单列表按状态筛选，导出也遵循筛选条件';
+    entry.dataset.composing = 'false';
+    const heading = requirementElement(entry, 'div', '', 'harbor-requirement-heading view-intro');
+    requirementElement(heading, 'h1', '需求中心');
+    const actions = requirementElement(heading, 'div', '', 'harbor-requirement-actions');
+    const input = requirementElement(entry, 'textarea', '', 'harbor-requirement-quick-input');
+    input.placeholder = '用一句话描述目标，补充背景、范围和验收标准…';
+    input.setAttribute('aria-label', '需求原文');
+    input.rows = 4;
     input.maxLength = 100000;
     function ensureOwner() {
       const current = checkRequirementProject();
       if ((requirementDraftKey() || current.requirements) !== owner) throw new Error('项目已切换。');
     }
-    requirementButton(entry, '填写详情 / 导入 Markdown、JSON / 拆单', () => {
+    function openEditor() {
       ensureOwner();
-      editRequirement(null, input.value, () => { input.value = ''; });
-    });
-    requirementButton(entry, '保存需求草稿', () => {
+      editRequirement(null, input.value, () => {
+        input.value = '';
+        entry.dataset.composing = 'false';
+      });
+    }
+    const importButton = requirementButton(actions, '导入需求', openEditor);
+    const importIcon = requirementElement(importButton, 'i', '');
+    importIcon.setAttribute('data-lucide', 'upload');
+    importIcon.setAttribute('aria-hidden', 'true');
+    const createButton = requirementButton(actions, '新建需求', openEditor);
+    createButton.className += ' is-primary';
+    const createIcon = requirementElement(createButton, 'i', '');
+    createIcon.setAttribute('data-lucide', 'plus');
+    createIcon.setAttribute('aria-hidden', 'true');
+    const detailsButton = requirementButton(entry, '填写详情 / 导入 Markdown、JSON / 拆单', openEditor);
+    detailsButton.className += ' harbor-requirement-quick-details';
+    const saveButton = requirementButton(entry, '保存需求草稿', () => {
       ensureOwner();
       createRequirementDraft(input.value);
       input.value = '';
+      entry.dataset.composing = 'false';
     });
-    requirementElement(root, 'div', '', 'space-y-4');
+    saveButton.className += ' harbor-requirement-quick-save';
+    requirementElement(root, 'div', '', 'harbor-requirements-browser');
   }
   root.firstElementChild.lastElementChild.textContent = locked ? '另存到独立草稿箱' : '保存需求草稿';
   const list = root.lastElementChild;
+  const openRequirementId = list.querySelector?.('.harbor-requirement-detail-dialog[open]')?.dataset.requirementId;
   list.replaceChildren();
+  const tabs = requirementElement(list, 'div', '', 'harbor-requirement-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', '需求状态');
+  for (const [filter, label] of [['all', '全部需求'], ['draft', '草稿'], ['pending', '待确认'], ['decomposed', '已拆解'], ['copies', '草稿箱']]) {
+    const tab = requirementButton(tabs, label, () => {
+      session.filter = filter;
+      renderRequirements();
+    });
+    tab.className = `harbor-requirement-tab${session.filter === filter ? ' is-active' : ''}`;
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(session.filter === filter));
+    tab.dataset.requirementFilter = filter;
+  }
+  const panel = requirementElement(list, 'section', '', 'harbor-requirement-list');
+  const listHeading = requirementElement(panel, 'div', '', 'harbor-requirement-list-heading');
+  const listTitle = requirementElement(listHeading, 'h2', session.filter === 'copies' ? '独立草稿箱' : '需求列表');
+  const count = requirementElement(listTitle, 'span', '', 'harbor-requirement-count');
+  const search = requirementElement(listHeading, 'input', '', 'harbor-requirement-search');
+  search.type = 'search';
+  search.value = session.search;
+  search.placeholder = '搜索需求…';
+  search.setAttribute('aria-label', '搜索需求');
+  search.hidden = !session.searchOpen;
+  const searchButton = requirementButton(listHeading, '', () => {
+    session.searchOpen = !session.searchOpen;
+    search.hidden = !session.searchOpen;
+    if (session.searchOpen) search.focus?.();
+  });
+  searchButton.className = 'harbor-requirement-search-button';
+  searchButton.setAttribute('aria-label', '搜索需求');
+  const searchIcon = requirementElement(searchButton, 'i', '');
+  searchIcon.setAttribute('data-lucide', 'search');
+  searchIcon.setAttribute('aria-hidden', 'true');
+  const quickButton = requirementButton(listHeading, '', () => {
+    const entry = root.firstElementChild;
+    entry.dataset.composing = entry.dataset.composing === 'true' ? 'false' : 'true';
+    if (entry.dataset.composing === 'true') entry.querySelector?.('textarea')?.focus();
+  });
+  quickButton.className = 'harbor-requirement-search-button';
+  quickButton.setAttribute('aria-label', '展开或收起快速录入');
+  quickButton.title = '快速录入';
+  const quickIcon = requirementElement(quickButton, 'i', '');
+  quickIcon.setAttribute('data-lucide', 'plus');
+  quickIcon.setAttribute('aria-hidden', 'true');
+  const entries = [];
   if (key) {
     try {
       const copies = readRequirementCopies(key);
-      if (locked || copies.length) {
-        const box = requirementElement(list, 'section', '', panel);
-        requirementElement(box, 'strong', `本仓独立草稿箱（${copies.length}）· 仅存本机，运行结束后手动导入，不入队`);
+      if ((session.filter === 'all' || session.filter === 'copies') && (locked || copies.length)) {
+        const box = requirementElement(panel, 'section', '', 'harbor-requirement-draft-box');
+        requirementElement(box, 'p', `本仓独立草稿箱（${copies.length}）· 仅存本机，运行结束后手动导入，不入队`, 'harbor-requirement-draft-note');
         for (const copy of copies) {
-          const row = requirementElement(box, 'div', copy.title, 'break-words');
+          const row = requirementElement(box, 'div', '', 'harbor-requirement-copy-row');
+          requirementElement(row, 'span', copy.title);
+          entries.push({ row, title: copy.title });
           if (!locked) requirementButton(row, '导入为新需求', () => {
             importRequirementCopy(key, copy.id).catch(error => showToast(error.message, 'amber'));
           });
         }
       }
-    } catch (error) { requirementElement(list, 'p', `草稿箱读取失败：${error.message}`, 'text-amber-400'); }
+    } catch (error) { requirementElement(panel, 'p', `草稿箱读取失败：${error.message}`, 'harbor-requirement-warning'); }
   }
   for (const requirement of project.requirements) {
-    const card = requirementElement(list, 'article', '', panel);
+    const latest = requirement.versions.at(-1);
+    const category = latest.taskIds ? 'decomposed' : latest.plan.length ? 'pending' : 'draft';
+    if (session.filter !== 'all' && session.filter !== category) continue;
+    const summary = summarizeRequirement(requirement, latest, state.tasks);
+    const card = requirementElement(panel, 'article', '', 'harbor-requirement-row');
     card.dataset.requirementId = requirement.id;
-    requirementElement(card, 'h3', requirement.title, 'font-semibold break-words');
-    requirementElement(card, 'p', `${requirement.source} ${requirement.conversationId || ''}`, 'text-xs text-slate-400');
-    requirementButton(card, locked ? '编辑并另存副本' : '编辑需求 / 手工拆单', () => editRequirement(requirement));
-    for (const version of [...requirement.versions].reverse()) renderRequirementDelivery(card, requirement, version);
+    entries.push({ row: card, title: `${requirement.title} ${requirement.id} ${requirement.source}` });
+    const editButton = requirementButton(card, '编辑', () => editRequirement(requirement));
+    editButton.className = 'harbor-requirement-row-edit';
+    editButton.setAttribute('aria-label', `${locked ? '编辑并另存副本' : '编辑需求 / 手工拆单'}：${requirement.title}`);
+    const dialog = requirementElement(card, 'dialog', '', 'modal-surface harbor-requirement-dialog harbor-requirement-detail-dialog');
+    dialog.dataset.requirementId = requirement.id;
+    dialog.setAttribute('aria-label', `需求详情：${requirement.title}`);
+    requirementElement(dialog, 'h2', requirement.title, 'harbor-requirement-dialog-title');
+    requirementElement(dialog, 'p', `${requirement.id} · ${requirement.source}${requirement.conversationId ? ' · 来自 AI 对话' : ''}`, 'harbor-requirement-dialog-subtitle');
+    for (const version of [...requirement.versions].reverse()) renderRequirementDelivery(dialog, requirement, version);
+    requirementButton(dialog, '关闭', () => dialog.close());
+    const dialogEdit = requirementButton(dialog, locked ? '编辑并另存副本' : '编辑需求 / 手工拆单', () => {
+      dialog.close();
+      editRequirement(requirement);
+    });
+    dialogEdit.className += ' is-primary';
+    const openButton = requirementButton(card, '', () => dialog.showModal());
+    openButton.className = 'harbor-requirement-row-main';
+    openButton.dataset.requirementOpen = requirement.id;
+    const icon = requirementElement(openButton, 'i', '');
+    icon.setAttribute('data-lucide', 'file-text');
+    icon.setAttribute('aria-hidden', 'true');
+    const copy = requirementElement(openButton, 'span', '', 'harbor-requirement-row-copy');
+    requirementElement(copy, 'span', requirement.title, 'harbor-requirement-row-title');
+    requirementElement(copy, 'span', `${requirement.id} · ${requirement.source} · v${latest.version} · ${summary.tasks.length} 项任务`, 'harbor-requirement-row-meta');
+    const statusClass = summary.status === '受阻' ? 'blocked' : summary.status === '已验收' ? 'done' : category;
+    requirementElement(openButton, 'span', summary.status, `harbor-requirement-status is-${statusClass}`);
+    const chevron = requirementElement(openButton, 'i', '');
+    chevron.setAttribute('data-lucide', 'chevron-right');
+    chevron.setAttribute('aria-hidden', 'true');
+    if (openRequirementId === requirement.id) dialog.showModal();
   }
+  const empty = requirementElement(panel, 'div', '', 'harbor-requirement-empty');
+  requirementElement(empty, 'h3', '没有符合条件的需求');
+  requirementElement(empty, 'p', '可以新建需求，或从 AI 对话整理目标。');
+  requirementButton(empty, '新建需求', () => editRequirement(null));
+  function filterEntries() {
+    const query = session.search.trim().toLowerCase();
+    let visibleCount = 0;
+    for (const entry of entries) {
+      entry.row.hidden = Boolean(query && !String(entry.title).toLowerCase().includes(query));
+      if (!entry.row.hidden) visibleCount++;
+    }
+    count.textContent = String(visibleCount);
+    empty.hidden = visibleCount > 0;
+  }
+  search.oninput = () => {
+    session.search = search.value;
+    filterEntries();
+  };
+  filterEntries();
+  if (typeof window !== 'undefined' && window.lucide?.createIcons) window.lucide.createIcons({ attrs: { 'aria-hidden': 'true' } });
 }

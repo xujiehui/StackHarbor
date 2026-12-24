@@ -1,0 +1,229 @@
+#requirementsContent {
+  min-width: 0;
+  color: var(--text);
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, Inter, "Segoe UI", "PingFang SC", sans-serif;
+}
+
+#view-requirements > .view-intro { display: none; }
+#requirementsContent > * + * { margin-top: 0; }
+#requirementsContent [hidden] { display: none; }
+
+#requirementsContent .harbor-requirement-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 21px;
+}
+
+#requirementsContent .harbor-requirement-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  min-height: 38px;
+  padding: 0;
+  gap: 12px;
+}
+
+#requirementsContent .harbor-requirement-heading h1 {
+  margin: 0;
+  color: var(--text);
+  font-size: 25px;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -.6px;
+}
+
+#requirementsContent .harbor-requirement-actions { display: flex; align-items: center; gap: 10px; }
+#requirementsContent .harbor-requirement-actions svg { order: -1; width: 16px; height: 16px; }
+
+.harbor-requirement-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 13px;
+  gap: 7px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  color: var(--body);
+  background: var(--high);
+  font: 500 14px/1.45 -apple-system, BlinkMacSystemFont, Inter, "Segoe UI", "PingFang SC", sans-serif;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+
+.harbor-requirement-button:hover:not(:disabled) { border-color: var(--mut); color: var(--text); background: var(--hover); }
+.harbor-requirement-button.is-primary { border-color: transparent; color: var(--on); background: var(--a); font-weight: 600; }
+.harbor-requirement-button.is-primary:hover:not(:disabled) { border-color: transparent; color: var(--on); background: color-mix(in srgb, var(--a), white 12%); }
+
+#requirementsContent .harbor-requirement-entry[data-composing="false"] > :is(textarea, button) { display: none; }
+#requirementsContent .harbor-requirement-quick-input { grid-column: 1 / -1; width: 100%; min-height: 120px; padding: 12px; border: 1px solid var(--stroke); border-radius: 9px; color: var(--text); background: var(--card); font-size: 14px; line-height: 1.65; resize: vertical; }
+#requirementsContent .harbor-requirement-quick-details { justify-self: start; }
+#requirementsContent .harbor-requirement-quick-save { justify-self: end; }
+
+#requirementsContent .harbor-requirement-tabs {
+  display: flex;
+  margin: 0 0 19px;
+  gap: 24px;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+#requirementsContent .harbor-requirement-tab {
+  flex-shrink: 0;
+  min-height: 43px;
+  padding: 8px 2px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--mut);
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#requirementsContent .harbor-requirement-tab:hover { color: var(--text); }
+#requirementsContent .harbor-requirement-tab.is-active { border-bottom-color: var(--a); color: var(--a); }
+
+#requirementsContent .harbor-requirement-list {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--card);
+}
+
+#requirementsContent .harbor-requirement-list-heading {
+  display: flex;
+  align-items: center;
+  min-height: 58px;
+  padding: 12px 20px;
+  gap: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+#requirementsContent .harbor-requirement-list-heading h2 { display: flex; flex: 1; align-items: center; margin: 0; gap: 8px; color: var(--text); font-size: 16px; font-weight: 600; }
+#requirementsContent .harbor-requirement-count { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 20px; padding: 0 6px; border-radius: 6px; color: var(--mut); background: var(--hover); font-size: 12px; font-weight: 500; }
+#requirementsContent .harbor-requirement-search { width: min(200px, 40%); min-height: 31px; padding: 5px 9px; border: 1px solid var(--stroke); border-radius: 7px; color: var(--text); background: var(--bg); font-size: 13px; }
+#requirementsContent .harbor-requirement-search-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 31px; height: 31px; border: 0; border-radius: 6px; color: var(--mut); background: transparent; }
+#requirementsContent .harbor-requirement-search-button:hover { color: var(--text); background: var(--hover); }
+#requirementsContent .harbor-requirement-search-button svg { width: 17px; height: 17px; }
+
+#requirementsContent .harbor-requirement-row {
+  position: relative;
+  min-width: 0;
+  background: transparent;
+}
+
+#requirementsContent .harbor-requirement-row + .harbor-requirement-row { border-top: 1px solid var(--line); }
+#requirementsContent .harbor-requirement-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 83px;
+  padding: 15px 19px;
+  gap: 15px;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+}
+
+#requirementsContent .harbor-requirement-row-main:hover { color: var(--text); background: color-mix(in srgb, var(--hover) 64%, transparent); }
+#requirementsContent .harbor-requirement-row-main > svg { flex: none; width: 20px; height: 20px; color: var(--mut); }
+#requirementsContent .harbor-requirement-row-main > svg:last-child { width: 15px; height: 15px; }
+#requirementsContent .harbor-requirement-row-copy { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 6px; }
+#requirementsContent .harbor-requirement-row-title { overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+#requirementsContent .harbor-requirement-row-meta { overflow: hidden; color: var(--mut); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+#requirementsContent .harbor-requirement-status {
+  flex: none;
+  max-width: 230px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  color: var(--mut);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.55;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#requirementsContent .harbor-requirement-status.is-pending { color: var(--yellow); }
+#requirementsContent .harbor-requirement-status:is(.is-decomposed, .is-done) { color: var(--go); }
+#requirementsContent .harbor-requirement-status.is-blocked { color: var(--red); }
+#requirementsContent .harbor-requirement-row-edit { position: absolute; z-index: 1; top: 7px; right: 57px; padding: 1px 5px; border: 0; border-radius: 4px; color: var(--mut); background: var(--card); font-size: 11px; opacity: 0; }
+#requirementsContent .harbor-requirement-row:is(:hover, :focus-within) .harbor-requirement-row-edit { opacity: 1; }
+#requirementsContent .harbor-requirement-row-edit:hover { color: var(--a); }
+
+#requirementsContent .harbor-requirement-draft-box { padding: 14px 19px; border-bottom: 1px solid var(--line); }
+#requirementsContent .harbor-requirement-draft-note { margin: 0; color: var(--mut); font-size: 12px; line-height: 1.7; }
+#requirementsContent .harbor-requirement-copy-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; gap: 16px; color: var(--body); }
+#requirementsContent .harbor-requirement-copy-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#requirementsContent .harbor-requirement-copy-row button { min-height: 30px; padding: 0 10px; font-size: 13px; }
+
+#requirementsContent .harbor-requirement-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 215px; padding: 25px; gap: 10px; color: var(--mut); text-align: center; }
+#requirementsContent .harbor-requirement-empty h3 { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+#requirementsContent .harbor-requirement-empty p { max-width: 430px; margin: 0; color: var(--mut); font-size: 13px; }
+
+.harbor-requirement-dialog {
+  width: min(820px, calc(100% - 32px));
+  max-width: 820px;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 22px;
+  overflow: auto;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: 0 12px 64px #0006;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, Inter, "Segoe UI", "PingFang SC", sans-serif;
+}
+
+.harbor-requirement-dialog:not([open]) { display: none; }
+.harbor-requirement-dialog::backdrop { background: #05080999; backdrop-filter: blur(3px); }
+.harbor-requirement-dialog-title { display: block; margin: 0; color: var(--text); font-size: 18px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.harbor-requirement-dialog-subtitle { margin: 6px 0 20px; color: var(--mut); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
+.harbor-requirement-field { display: flex; flex-direction: column; margin: 0 0 15px; gap: 6px; color: var(--body); font-size: 13px; }
+.harbor-requirement-input { display: block; width: 100%; min-height: 37px; padding: 8px 11px; border: 1px solid var(--stroke); border-radius: 8px; color: var(--text); background: var(--bg); font: inherit; font-size: 14px; line-height: 1.65; resize: vertical; }
+.harbor-requirement-input:focus { border-color: var(--a); outline: 0; }
+.harbor-requirement-input::placeholder { color: var(--mut); }
+.harbor-requirement-import-toolbar { display: flex; align-items: center; flex-wrap: wrap; margin: 4px 0 15px; padding: 13px; gap: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--high); }
+.harbor-requirement-import-toolbar > input { flex: 1; min-width: 160px; max-width: 100%; color: var(--mut); font-size: 12px; }
+.harbor-requirement-warning { margin: 10px 0; color: var(--yellow); font-size: 13px; line-height: 1.7; }
+.harbor-requirement-warning:empty { display: none; }
+.harbor-requirement-dialog > .harbor-requirement-button { margin-top: 5px; margin-right: 7px; }
+.harbor-requirement-dialog > details { margin-bottom: 14px; padding: 15px; border: 1px solid var(--line); border-radius: 9px; }
+.harbor-requirement-dialog details summary { color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer; overflow-wrap: anywhere; }
+.harbor-requirement-dialog details[open] > summary { margin-bottom: 15px; color: var(--a); }
+.harbor-requirement-dialog details p { margin: 10px 0; color: var(--body); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.harbor-requirement-dialog details details { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--high); }
+.harbor-requirement-dialog details .harbor-requirement-button { margin: 7px 0; }
+
+@media (max-height: 830px) and (min-width: 861px) {
+  #requirementsContent .harbor-requirement-entry { margin-bottom: 16px; }
+  #requirementsContent .harbor-requirement-list-heading { min-height: 50px; padding-block: 9px; }
+}
+
+@media (max-width: 700px) {
+  #requirementsContent .harbor-requirement-heading h1 { font-size: 22px; }
+  #requirementsContent .harbor-requirement-actions { gap: 7px; }
+  #requirementsContent .harbor-requirement-tabs { gap: 19px; }
+  #requirementsContent .harbor-requirement-list-heading { padding: 12px 15px; }
+  #requirementsContent .harbor-requirement-row-main { min-height: 79px; padding: 14px; gap: 10px; }
+  #requirementsContent .harbor-requirement-status { max-width: 100px; }
+  #requirementsContent .harbor-requirement-quick-details { grid-column: 1 / -1; width: 100%; font-size: 13px; }
+  #requirementsContent .harbor-requirement-quick-save { grid-column: 1 / -1; }
+  .harbor-requirement-dialog { width: calc(100% - 18px); max-height: 94dvh; padding: 16px; }
+  .harbor-requirement-dialog-title { font-size: 16px; }
+}

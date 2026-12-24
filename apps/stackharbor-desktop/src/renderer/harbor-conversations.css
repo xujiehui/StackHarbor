@@ -1,0 +1,1060 @@
+/* Conversation geometry follows StackHarbor-UI-v2.html without changing the app shell. */
+.workspace-content:has(#view-conversations:not(.hidden)) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+.workspace-main:has(#view-conversations:not(.hidden)) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  padding: 0;
+}
+
+#view-conversations,
+#conversationsContent {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+#view-conversations > #conversationsContent {
+  margin: 0;
+}
+
+#conversationsContent .conversation.harbor-conversation-shell {
+  --rail: clamp(230px, 18.8vw, 286px);
+  --reading: 814px;
+  --indent: clamp(26px, 3.2vw, 60px);
+  --threadbg: color-mix(in srgb, var(--side) 62%, var(--bg));
+  --sheet: color-mix(in srgb, var(--high) 52%, var(--card));
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  color: var(--text);
+  background: var(--bg);
+  font: inherit;
+}
+
+#conversationsContent .conversation *,
+#conversationsContent .conversation *::before,
+#conversationsContent .conversation *::after {
+  box-sizing: border-box;
+}
+
+#conversationsContent .conversation [hidden] {
+  display: none !important;
+}
+
+/* Keep the reference's utilities local so other workbench pages remain unchanged. */
+#conversationsContent .conversation :where(button, a) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  line-height: 1.45;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .16s, color .16s, border-color .16s;
+}
+
+#conversationsContent .conversation :where(button):hover:not(:disabled) {
+  color: var(--a);
+}
+
+#conversationsContent .conversation :where(button):disabled {
+  opacity: .42;
+  cursor: not-allowed;
+}
+
+#conversationsContent .conversation :where(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}
+
+#conversationsContent .conversation button:focus-visible {
+  outline-offset: -2px;
+}
+
+#conversationsContent .conversation :where(h1, h2, h3, h4, p, ul, pre) {
+  margin: 0;
+}
+
+#conversationsContent .conversation :where(b, strong, h1, h2, h3) {
+  font-weight: 600;
+}
+
+#conversationsContent .conversation :where(h2) {
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+#conversationsContent .conversation :where(h3) {
+  font-size: 15px;
+}
+
+#conversationsContent .conversation :where(p) {
+  color: var(--body);
+  line-height: 1.75;
+}
+
+#conversationsContent .conversation :where(svg) {
+  flex: none;
+  vertical-align: middle;
+}
+
+#conversationsContent .conversation :where(input, select, textarea) {
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  line-height: 1.45;
+}
+
+#conversationsContent .conversation :where(small) {
+  color: var(--mut);
+  font-size: 12px;
+}
+
+#conversationsContent .conversation :where(code, pre, .mono) {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+#conversationsContent .conversation :where(code) {
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--high);
+  overflow-wrap: anywhere;
+}
+
+#conversationsContent .conversation :where(pre) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.8;
+}
+
+#conversationsContent .conversation :is(.row, .btw, .col, .tools, .end, .wrap) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#conversationsContent .conversation .btw { justify-content: space-between; }
+#conversationsContent .conversation .col { flex-direction: column; align-items: stretch; }
+#conversationsContent .conversation :is(.end, .tools) { justify-content: flex-end; }
+#conversationsContent .conversation :is(.wrap, .tools) { flex-wrap: wrap; }
+#conversationsContent .conversation .grow { flex: 1; min-width: 0; }
+#conversationsContent .conversation .g4 { gap: 4px; }
+#conversationsContent .conversation .g6 { gap: 6px; }
+#conversationsContent .conversation .g8 { gap: 8px; }
+#conversationsContent .conversation .g12 { gap: 12px; }
+#conversationsContent .conversation .g16 { gap: 16px; }
+#conversationsContent .conversation .start { align-items: flex-start; }
+#conversationsContent .conversation .full { width: 100%; }
+#conversationsContent .conversation .flow { overflow-wrap: anywhere; }
+#conversationsContent .conversation .nowrap { white-space: nowrap; }
+#conversationsContent .conversation .mt { margin-top: 16px; }
+#conversationsContent .conversation .s13 { font-size: 13px; }
+#conversationsContent .conversation .mut { color: var(--mut); }
+#conversationsContent .conversation .faint { color: var(--faint); }
+#conversationsContent .conversation .txt { color: var(--text); }
+#conversationsContent .conversation .body { color: var(--body); }
+#conversationsContent .conversation .ac { color: var(--a); }
+#conversationsContent .conversation .red { color: var(--red); }
+#conversationsContent .conversation .green { color: var(--go); }
+#conversationsContent .conversation .blue { color: var(--blue); }
+#conversationsContent .conversation .yellow { color: var(--yellow); }
+#conversationsContent .conversation .purple { color: var(--purple); }
+
+#conversationsContent .conversation .clip {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#conversationsContent .conversation .sep {
+  display: inline-block;
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--stroke);
+}
+
+#conversationsContent .conversation :is(.btn, .ico, .chip, .primary-button, .secondary-button) {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--high);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+#conversationsContent .conversation :is(.btn, .chip, .secondary-button):hover:not(:disabled) {
+  border-color: var(--mut);
+  color: var(--text);
+  background: var(--hover);
+}
+
+#conversationsContent .conversation :is(.btn.primary, .primary-button) {
+  border-color: transparent;
+  color: var(--on);
+  background: var(--a);
+  font-weight: 600;
+}
+
+#conversationsContent .conversation :is(.btn.primary, .primary-button):hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--on);
+  background: color-mix(in srgb, var(--a), white 12%);
+}
+
+#conversationsContent .conversation :is(.ico, .ghost) {
+  min-height: 30px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--mut);
+  background: none;
+}
+
+#conversationsContent .conversation .ico {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+}
+
+#conversationsContent .conversation .ico > svg {
+  width: 17px;
+  height: 17px;
+}
+
+#conversationsContent .conversation :is(.ico, .ghost):hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+#conversationsContent .conversation :is(.mini, .chip) {
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+#conversationsContent .conversation .chip {
+  border-color: var(--line);
+  color: var(--body);
+  background: transparent;
+}
+
+#conversationsContent .conversation :is(.badge, .count, .picon) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: 500;
+}
+
+#conversationsContent .conversation .badge {
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--c, var(--mut));
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: nowrap;
+}
+
+#conversationsContent .conversation .count {
+  min-width: 21px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--mut);
+  background: var(--hover);
+  font-size: 12px;
+}
+
+#conversationsContent .conversation .picon {
+  border-radius: 7px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+#conversationsContent .conversation .dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Project conversation rail. */
+#conversationsContent .conversation .chatRail {
+  display: flex;
+  flex: 0 0 var(--rail);
+  flex-direction: column;
+  width: var(--rail);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  background: var(--threadbg);
+}
+
+#conversationsContent .conversation .railTop { padding: 0 16px 7px; }
+#conversationsContent .conversation .railTop .btw { height: 65px; padding: 0 0 0 3px; }
+#conversationsContent .conversation .railTop h1 { font-size: 19px; font-weight: 600; letter-spacing: -.4px; }
+#conversationsContent .conversation .railTop .btn { height: 36px; border-radius: 9px; font-size: 14px; font-weight: 550; }
+
+#conversationsContent .conversation :is(.historyFind, .refFind) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 13px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--mut);
+  background: var(--card);
+}
+
+#conversationsContent .conversation :is(.historyFind, .refFind):focus-within {
+  box-shadow: 0 0 0 1px var(--a);
+}
+
+#conversationsContent .conversation :is([data-conversation-search], [data-reference-query]) {
+  width: 100%;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  color: var(--text);
+  background: transparent;
+  font-size: 13px;
+  box-shadow: none;
+}
+
+#conversationsContent .conversation :is([data-conversation-search], [data-reference-query], [name="content"])::placeholder {
+  color: var(--faint);
+}
+
+#conversationsContent .conversation :is(.chatHistory, .turns, .ctxBody, [data-chat-menu], [data-reference-list]) {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+}
+
+#conversationsContent .conversation .chatHistory {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 11px 10px;
+}
+
+#conversationsContent .conversation .historyGroup h3,
+#conversationsContent .conversation .menuTitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 10px 9px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#conversationsContent .conversation .historyGroup:first-child h3 { padding-top: 13px; }
+
+#conversationsContent .conversation .threadWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-bottom: 2px;
+  overflow: hidden;
+  border-radius: 8px;
+}
+
+#conversationsContent .conversation .threadWrap:is(:hover, :focus-within) { background: var(--high); }
+
+#conversationsContent .conversation .threadPick {
+  display: flex;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 10px;
+  color: var(--body);
+  font-size: 14px;
+}
+
+#conversationsContent .conversation .threadPick span.clip { flex: 1; letter-spacing: -.1px; }
+#conversationsContent .conversation .threadPick > svg { flex: none; color: var(--faint); }
+#conversationsContent .conversation .threadWrap.current { background: var(--tint); }
+#conversationsContent .conversation .threadWrap.current .threadPick,
+#conversationsContent .conversation .threadWrap.current .threadPick > svg { color: var(--a); font-weight: 550; }
+#conversationsContent .conversation .threadPick small { color: var(--faint); font-size: 12px; font-weight: 400; white-space: nowrap; }
+#conversationsContent .conversation .threadPick small > span { display: flex; align-items: center; gap: 5px; }
+#conversationsContent .conversation .threadPick small .dot { width: 5px; height: 5px; }
+
+#conversationsContent .conversation .threadWrap .rowMore {
+  position: absolute;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  opacity: 0;
+  color: var(--mut);
+  pointer-events: none;
+}
+
+#conversationsContent .conversation .threadWrap:is(:hover, :focus-within) .rowMore { opacity: 1; pointer-events: auto; }
+#conversationsContent .conversation .threadWrap:is(:hover, :focus-within) .threadPick small { visibility: hidden; }
+
+#conversationsContent .conversation .noneFound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 42px 8px;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+#conversationsContent .conversation .archiveBase { position: relative; margin-top: auto; }
+
+#conversationsContent .conversation .harborScene {
+  position: relative;
+  z-index: 0;
+  inset: auto;
+  width: 100%;
+  height: clamp(70px, 10vh, 118px);
+  opacity: .62;
+  background-image: url("assets/harbor-art.png");
+  background-size: cover;
+  background-position: 80% 55%;
+  mask-image: linear-gradient(to bottom, transparent 0%, black 36%, black 70%, transparent 100%);
+  pointer-events: none;
+}
+
+:root[data-scheme="light"] #conversationsContent .conversation .harborScene { display: none; }
+
+#conversationsContent .conversation .archiveBase button {
+  justify-content: flex-start;
+  gap: 10px;
+  width: calc(100% - 24px);
+  margin: 4px 12px 13px;
+  padding: 9px;
+  border-radius: 8px;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+#conversationsContent .conversation .archiveBase button:hover { background: var(--high); }
+
+/* Reading pane and message turns. */
+#conversationsContent .conversation .chatMain {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  isolation: isolate;
+  background: var(--bg);
+  container: room / inline-size;
+}
+
+:root[data-scheme="light"] #conversationsContent .conversation .chatMain { background: var(--card); }
+:root[data-scheme="light"] #conversationsContent .conversation .chatRail { background: var(--bg); }
+:root[data-scheme="light"] #conversationsContent .conversation .composeNew { background: var(--card); }
+
+#conversationsContent .conversation .chatTop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 65px;
+  padding: 0 25px;
+  border-bottom: 1px solid var(--line);
+}
+
+#conversationsContent .conversation .chatTop h2 { min-width: 0; font-size: 16px; font-weight: 600; letter-spacing: .05px; }
+#conversationsContent .conversation .chatTop .titleEdit { opacity: .68; }
+#conversationsContent .conversation .chatTop .titleEdit:hover { opacity: 1; }
+#conversationsContent .conversation .titleEdit svg { width: 15px; height: 15px; }
+
+#conversationsContent .conversation .contextBtn {
+  gap: 7px;
+  min-height: 31px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--body);
+  background: var(--card);
+  font-size: 13px;
+}
+
+#conversationsContent .conversation .contextBtn.open { border-color: transparent; color: var(--a); background: var(--tint); }
+#conversationsContent .conversation .contextBtn .count { min-width: 17px; height: 17px; padding: 0 4px; color: inherit; background: color-mix(in srgb, currentColor 11%, transparent); font-size: 12px; }
+#conversationsContent .conversation :is(.reopenRail, .railShade, .ctxShade) { display: none; }
+#conversationsContent .conversation.railHidden .chatRail { display: none; }
+#conversationsContent .conversation.railHidden .reopenRail { display: inline-flex; }
+
+#conversationsContent .conversation .reading { position: relative; flex: 1; min-height: 0; }
+#conversationsContent .conversation .turns { height: 100%; padding: 0 var(--indent); }
+#conversationsContent .conversation :is(.turnBody, .writeInner) { width: 100%; max-width: var(--reading); margin: 0 auto; }
+
+#conversationsContent .conversation .turnBody {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 100%;
+  padding: 32px 0 20px;
+}
+
+/* Legacy message classes remain as hooks, not as v2 layout constraints. */
+#conversationsContent .conversation .chat-message {
+  align-self: auto;
+  flex-direction: row;
+  max-width: none;
+  line-height: inherit;
+  overflow-wrap: normal;
+}
+
+#conversationsContent .conversation :is(.userTurn, .botTurn) { display: flex; align-items: flex-start; gap: 13px; }
+#conversationsContent .conversation .userTurn { justify-content: flex-end; }
+#conversationsContent .conversation .userTalk { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; min-width: 0; max-width: 86%; }
+
+#conversationsContent .conversation .userText {
+  max-width: 100%;
+  padding: 13px 18px;
+  border: 1px solid color-mix(in srgb, var(--a) 13%, transparent);
+  border-radius: 16px 4px 16px 16px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--a) 12%, var(--card));
+  font-size: 15px;
+  line-height: 1.72;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#conversationsContent .conversation .member {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  border: 1px solid #56658b;
+  border-radius: 50%;
+  color: #c7d6fc;
+  background: linear-gradient(145deg, #405379, #263654);
+  font: 600 16px -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+}
+
+#conversationsContent .conversation .userBelow { display: flex; align-items: center; gap: 3px; height: 21px; }
+#conversationsContent .conversation :is(.userBelow small, .speaker small) { margin-left: 6px; color: var(--faint); font-size: 12px; }
+#conversationsContent .conversation .userBelow .ico { width: 24px; height: 23px; min-height: 0; opacity: 0; }
+#conversationsContent .conversation .userBelow svg { width: 14px; height: 14px; }
+#conversationsContent .conversation :is(.userTurn:hover, .userBelow:focus-within) .ico { opacity: 1; }
+#conversationsContent .conversation .robotAvatar { display: grid; flex: none; place-items: center; width: 34px; }
+#conversationsContent .conversation .harborBot { color: var(--a); }
+:root[data-scheme="light"] #conversationsContent .conversation .harborBot { color: color-mix(in srgb, var(--a) 72%, white); }
+#conversationsContent .conversation .botBody { flex: 1; min-width: 0; max-width: min(100%, 720px); }
+#conversationsContent .conversation .speaker { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+#conversationsContent .conversation .speaker b { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+
+#conversationsContent .conversation .modelLabel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--body);
+  background: var(--card);
+  font-family: -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+#conversationsContent .conversation .speaker small { margin: 0; }
+#conversationsContent .conversation .answer { margin-top: 9px; }
+
+#conversationsContent .conversation .answer :is(p, li) {
+  color: color-mix(in srgb, var(--text) 93%, var(--mut));
+  font-size: 15px;
+  line-height: 1.83;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#conversationsContent .conversation .answer strong { color: var(--text); font-weight: 600; }
+#conversationsContent .conversation .answer > * + * { margin-top: 8px; }
+#conversationsContent .conversation .codeBlock { padding: 12px 18px; border: 1px solid var(--line); border-radius: 9px; color: var(--a); background: var(--card); }
+
+/* Generated plans and existing authorization controls share the reference card. */
+#conversationsContent .conversation .planCard {
+  max-width: 650px;
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 2px 5px #00000005;
+}
+
+#conversationsContent .conversation .planCard > .btw { padding: 15px 19px 12px; }
+#conversationsContent .conversation .planCard h3 { font-size: 14px; }
+#conversationsContent .conversation .planSteps { display: flex; flex-direction: column; padding: 1px 19px 14px; }
+
+#conversationsContent .conversation .planStep {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+
+#conversationsContent .conversation .planStep .stepIcon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+#conversationsContent .conversation .planStep:not(:last-child) .stepIcon::after {
+  position: absolute;
+  top: 36px;
+  height: 17px;
+  border-left: 1px dashed var(--stroke);
+  content: "";
+}
+
+#conversationsContent .conversation .planStep b { color: var(--text); font-size: 14px; font-weight: 500; }
+#conversationsContent .conversation .planStep small { display: block; margin-top: 2px; color: var(--mut); font-size: 13px; }
+#conversationsContent .conversation button.planStep { justify-content: flex-start; width: 100%; padding: 10px 19px; }
+
+#conversationsContent .conversation .planFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--high) 35%, var(--card));
+}
+
+#conversationsContent .conversation .refJump { min-width: 0; color: var(--mut); font-size: 13px; }
+#conversationsContent .conversation .btn.planGo { min-height: 31px; padding: 0 13px; border-color: color-mix(in srgb, var(--a) 23%, transparent); color: var(--a); background: var(--tint); font-weight: 550; }
+#conversationsContent .conversation .btn.planGo:hover:not(:disabled) { border-color: var(--a); color: var(--on); background: var(--a); }
+#conversationsContent .conversation .turnActions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 11px; margin-left: -5px; }
+#conversationsContent .conversation .turnActions :where(button) { min-height: 0; }
+#conversationsContent .conversation .turnActions .ico { width: 27px; height: 27px; min-height: 27px; color: var(--faint); }
+#conversationsContent .conversation .turnActions .ico svg { width: 15px; height: 15px; }
+#conversationsContent .conversation .turnActions .sep { height: 13px; margin: 0 5px; }
+#conversationsContent .conversation .miniAction { gap: 6px; padding: 6px 8px; border-radius: 6px; color: var(--mut); font-size: 13px; }
+#conversationsContent .conversation .miniAction:hover { background: var(--high); }
+
+#conversationsContent .conversation .bottomJump {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  padding: 6px 13px;
+  border: 1px solid var(--stroke);
+  border-radius: 30px;
+  background: var(--high);
+  font-size: 13px;
+  box-shadow: 0 2px 16px #0002;
+  transform: translateX(-50%);
+}
+
+/* Composer and its locally anchored menus. */
+#conversationsContent .conversation .writeZone { flex: none; padding: 12px var(--indent) 15px; }
+
+#conversationsContent .conversation .composeNew {
+  position: relative;
+  margin: 0;
+  padding: 14px 15px 13px;
+  border: 1px solid color-mix(in srgb, var(--stroke) 85%, var(--mut));
+  border-radius: 17px;
+  background: var(--card);
+  box-shadow: 0 5px 20px #00000010;
+  transition: border-color .16s, box-shadow .16s;
+}
+
+#conversationsContent .conversation .composeNew:focus-within {
+  border-color: color-mix(in srgb, var(--a) 65%, var(--stroke));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 6%, transparent);
+}
+
+#conversationsContent .conversation .composeNew [name="content"] {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  max-height: 20dvh;
+  margin-bottom: 8px;
+  padding: 1px 3px 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  color: var(--text);
+  background: transparent;
+  font-size: 15px;
+  line-height: 1.62;
+  resize: none;
+  scrollbar-width: thin;
+  box-shadow: none;
+}
+
+#conversationsContent .conversation .addQuote {
+  flex: none;
+  min-width: 30px;
+  height: 30px;
+  border: 1px solid var(--stroke);
+  border-radius: 50%;
+  color: var(--body);
+  background: var(--high);
+}
+
+#conversationsContent .conversation .chatToolbar .sep { height: 15px; margin: 0 2px 0 7px; background: var(--stroke); }
+#conversationsContent .conversation .composerSelect { gap: 7px; min-width: 0; height: 32px; padding: 6px 8px; border-radius: 7px; color: var(--body); font-size: 13px; }
+#conversationsContent .conversation .composerSelect .clip { max-width: 168px; }
+#conversationsContent .conversation .composerSelect:hover { background: var(--hover); }
+#conversationsContent .conversation .sendMsg { flex: none; width: 35px; height: 35px; border-radius: 11px; color: var(--on); background: var(--a); }
+#conversationsContent .conversation .sendMsg:disabled { opacity: .79; }
+#conversationsContent .conversation .sendMsg:hover:not(:disabled) { color: var(--on); filter: brightness(1.08); }
+#conversationsContent .conversation .sendMsg svg { margin-top: 1px; margin-left: -1px; }
+#conversationsContent .conversation .composeMeta { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 0 4px; color: var(--faint); font-size: 12px; }
+#conversationsContent .conversation .composeMeta span { display: flex; align-items: center; gap: 5px; }
+
+#conversationsContent .conversation .quoteRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+  max-height: 88px;
+  overflow: auto;
+}
+
+#conversationsContent .conversation .quoteRow:not(:empty) { margin-bottom: 11px; }
+#conversationsContent .conversation .quoteToken { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 245px; padding: 4px 8px; border-radius: 7px; color: var(--a); background: var(--tint); font-size: 12px; }
+#conversationsContent .conversation .quoteToken button { min-width: 0; }
+#conversationsContent .conversation .quoteToken .ico { width: 18px; height: 18px; min-height: 18px; color: var(--a); }
+#conversationsContent .conversation .quoteToken .ico svg { width: 13px; height: 13px; }
+#conversationsContent .conversation .quoteToken .ico:hover { background: var(--hover); }
+
+#conversationsContent .conversation [data-chat-menu] {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: min(390px, 100%);
+  max-height: min(330px, 43dvh);
+  padding: 7px;
+  border: 1px solid var(--stroke);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+#conversationsContent .conversation [data-chat-menu]:is([data-menu="models"], [data-menu="roles"]) { left: 42px; width: min(100%, 250px); }
+#conversationsContent .conversation [data-chat-menu][data-menu="roles"] { left: min(165px, 100% - 250px); }
+#conversationsContent .conversation [data-reference-list] { max-height: min(250px, 31dvh); }
+#conversationsContent .conversation .refFind { margin: 0 0 6px; border: none; border-bottom: 1px solid var(--line); border-radius: 0; }
+#conversationsContent .conversation .refFind:focus-within { box-shadow: none; }
+#conversationsContent .conversation .menuTitle { padding: 7px 10px; }
+#conversationsContent .conversation .menuOption { justify-content: flex-start; gap: 10px; width: 100%; padding: 10px; overflow: hidden; border-radius: 8px; color: var(--body); font-size: 14px; }
+#conversationsContent .conversation .menuOption:is(.hot, :hover) { color: var(--a); background: var(--tint); }
+#conversationsContent .conversation .menuLine { height: 1px; margin: 5px; background: var(--line); }
+
+/* Context sheet and existing non-demo forms. */
+#conversationsContent .conversation .contextSheet { display: flex; flex: none; flex-direction: column; width: 265px; min-height: 0; border-left: 1px solid var(--line); background: var(--threadbg); }
+#conversationsContent .conversation .contextSheet > .btw { flex: none; height: 65px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+#conversationsContent .conversation .ctxBody { min-height: 0; padding: 20px; }
+#conversationsContent .conversation .ctxBlock { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+#conversationsContent .conversation .ctxBlock > .flow { white-space: normal; }
+#conversationsContent .conversation .meta { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--mut); font-size: 12px; white-space: nowrap; }
+#conversationsContent .conversation .contextRef { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 12px; border-radius: 9px; background: var(--high); }
+#conversationsContent .conversation .contextRef:hover { background: var(--hover); }
+
+#conversationsContent .conversation .conversation-task-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+#conversationsContent .conversation :is(.conversation-task-form, .conversation-agent-config) label { display: grid; gap: 6px; color: var(--mut); font-size: 12px; }
+#conversationsContent .conversation :is(.conversation-task-form, .conversation-agent-config) :is(input, textarea, select) { width: 100%; min-width: 0; padding: 8px 11px; border: 1px solid var(--stroke); border-radius: 8px; color: var(--text); background: var(--bg); font-size: 14px; }
+#conversationsContent .conversation .conversation-agent-config { display: grid; gap: 12px; }
+#conversationsContent .conversation .conversation-safe-list > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; }
+#conversationsContent .conversation .conversation-safe-list strong { font-size: 13px; font-weight: 400; }
+#conversationsContent .conversation .conversation-safe-list em { color: var(--go); font-size: 12px; font-style: normal; }
+#conversationsContent .conversation .conversation-plan-section p { color: var(--body); font-size: 12px; line-height: 1.75; }
+#conversationsContent .conversation :is(.conversation-lock-note, .conversation-warning) { color: var(--yellow); font-size: 12px; }
+#conversationsContent .conversation .conversation-lock-note { margin-top: 8px; }
+#conversationsContent .conversation .conversation-next-list { display: grid; gap: 8px; }
+#conversationsContent .conversation .conversation-next-list button { flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--high); }
+#conversationsContent .conversation .conversation-next-list strong { color: var(--text); font-size: 13px; font-weight: 500; }
+#conversationsContent .conversation .conversation-next-list span { color: var(--mut); font-size: 12px; }
+
+#conversationsContent .conversation .isEmpty { align-items: center; justify-content: center; }
+#conversationsContent .conversation .chatStart { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; padding: 24px 0; text-align: center; }
+#conversationsContent .conversation .chatStart h2 { font-size: 23px; letter-spacing: -.3px; }
+#conversationsContent .conversation .chatStart p { color: var(--mut); font-size: 14px; }
+#conversationsContent .conversation .quickStart { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 16px; }
+#conversationsContent .conversation .quickStart button { min-height: 36px; background: var(--card); font-size: 13px; }
+#conversationsContent .conversation .quickStart svg { color: var(--a); }
+#conversationsContent .conversation .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--rad); background: var(--card); }
+
+/* Preserve the reference's media/container query order, including its later refinements. */
+@media (min-width: 1600px) {
+  #conversationsContent .conversation.harbor-conversation-shell { --reading: 900px; }
+  #conversationsContent .conversation .botBody { max-width: 780px; }
+  #conversationsContent .conversation .answer p,
+  #conversationsContent .conversation .userText { font-size: 16px; }
+  #conversationsContent .conversation .turnBody { gap: 30px; padding-top: 46px; }
+}
+
+@media (max-width: 1350px) {
+  #conversationsContent .conversation.contextOpen .chatRail { display: none; }
+  #conversationsContent .conversation.contextOpen .reopenRail { display: inline-flex; }
+  #conversationsContent .conversation.harbor-conversation-shell { --indent: 32px; }
+}
+
+@media (min-width: 1041px) and (max-width: 1190px) {
+  #conversationsContent .conversation.harbor-conversation-shell { --rail: 218px; --indent: 24px; }
+  #conversationsContent .conversation .threadPick { gap: 6px; padding-inline: 7px; font-size: 13px; }
+  #conversationsContent .conversation .chatHistory { padding-inline: 9px; }
+}
+
+@media (max-width: 1040px) {
+  #conversationsContent .conversation .chatRail,
+  #conversationsContent .conversation.railHidden .chatRail { display: none; }
+  #conversationsContent .conversation .reopenRail { display: inline-flex; }
+  #conversationsContent .conversation.railOpen .chatRail { position: absolute; z-index: 5; inset: 0 auto 0 0; display: flex; width: min(88%, 288px); }
+  #conversationsContent .conversation.railOpen .railShade,
+  #conversationsContent .conversation.contextOpen .ctxShade { position: absolute; z-index: 3; inset: 0; display: block; background: #0308097a; }
+  #conversationsContent .conversation .contextSheet { position: absolute; z-index: 4; inset: 0 0 0 auto; width: min(86%, 285px); }
+  #conversationsContent .conversation.harbor-conversation-shell { --indent: 32px; }
+}
+
+@media (max-height: 835px) {
+  #conversationsContent .conversation .turnBody { gap: 16px; padding-top: 23px; padding-bottom: 11px; }
+  #conversationsContent .conversation .chatTop,
+  #conversationsContent .conversation .railTop .btw,
+  #conversationsContent .conversation .contextSheet > .btw { height: 55px; }
+  #conversationsContent .conversation .planCard { margin-top: 13px; }
+  #conversationsContent .conversation .planStep { padding: 6px 0; }
+  #conversationsContent .conversation .planStep:not(:last-child) .stepIcon::after { height: 12px; }
+  #conversationsContent .conversation .planSteps { padding-bottom: 10px; }
+  #conversationsContent .conversation .planCard > .btw { padding-top: 13px; padding-bottom: 8px; }
+  #conversationsContent .conversation .planFoot { padding-block: 10px; }
+  #conversationsContent .conversation .writeZone { padding-block: 10px; }
+  #conversationsContent .conversation .composeNew { padding: 11px 13px; }
+  #conversationsContent .conversation .composeMeta { margin-top: 7px; }
+  #conversationsContent .conversation .threadPick { padding-block: 9px; }
+  #conversationsContent .conversation .turnActions { margin-top: 7px; }
+  #conversationsContent .conversation .historyGroup h3 { padding-top: 12px; }
+  #conversationsContent .conversation .harborScene { height: 73px; }
+}
+
+@media (max-height: 735px) {
+  #conversationsContent .conversation .harborScene { display: none; }
+  #conversationsContent .conversation .chatTop,
+  #conversationsContent .conversation .railTop .btw,
+  #conversationsContent .conversation .contextSheet > .btw { height: 50px; }
+  #conversationsContent .conversation .userText { padding: 10px 15px; }
+  #conversationsContent .conversation .turnBody { gap: 10px; padding-top: 15px; }
+  #conversationsContent .conversation .answer p { font-size: 14px; }
+  #conversationsContent .conversation .planStep small { font-size: 12px; }
+  #conversationsContent .conversation .planStep { padding-block: 5px; }
+  #conversationsContent .conversation .planFoot { padding-block: 7px; }
+  #conversationsContent .conversation .composeNew { padding: 9px 13px; }
+  #conversationsContent .conversation .composeNew [name="content"] { min-height: 32px; margin-bottom: 5px; }
+  #conversationsContent .conversation .composeMeta { margin-top: 6px; }
+  #conversationsContent .conversation .writeZone { padding-block: 7px; }
+  #conversationsContent .conversation .answer { margin-top: 6px; }
+  #conversationsContent .conversation .answer > * + * { margin-top: 3px; }
+}
+
+@container room (max-width: 690px) {
+  #conversationsContent .conversation .turns { padding-inline: 21px; }
+  #conversationsContent .conversation .writeZone { padding-inline: 19px; }
+  #conversationsContent .conversation :is(.botTurn, .userTurn) { gap: 10px; }
+  #conversationsContent .conversation .botBody { max-width: calc(100% - 44px); }
+  #conversationsContent .conversation .chatTop { padding-inline: 16px; }
+  #conversationsContent .conversation .planStep small { font-size: 12px; }
+  #conversationsContent .conversation .userTalk { max-width: 90%; }
+  #conversationsContent .conversation .composerSelect .clip { max-width: 115px; }
+}
+
+@container room (max-width: 535px) {
+  #conversationsContent .conversation .chatTop { gap: 5px; height: 54px; padding: 0 9px; }
+  #conversationsContent .conversation .chatTop > .row { gap: 2px; }
+  #conversationsContent .conversation .chatTop h2 { margin-left: 5px; font-size: 15px; }
+  #conversationsContent .conversation .titleEdit { display: none; }
+  #conversationsContent .conversation .contextBtn { width: 30px; padding: 0; border: 0; background: transparent; }
+  #conversationsContent .conversation .contextBtn span { display: none; }
+  #conversationsContent .conversation .contextBtn svg { width: 17px; }
+  #conversationsContent .conversation .chatTop .ico { width: 29px; }
+  #conversationsContent .conversation .turns { padding-inline: 15px; }
+  #conversationsContent .conversation .turnBody { gap: 16px; padding-top: 21px; }
+  #conversationsContent .conversation .botTurn { position: relative; display: block; }
+  #conversationsContent .conversation .robotAvatar { position: absolute; top: 0; left: 0; width: 27px; }
+  #conversationsContent .conversation .harborBot { width: 27px; height: 27px; }
+  #conversationsContent .conversation .botBody { max-width: 100%; }
+  #conversationsContent .conversation .speaker { min-height: 26px; padding-left: 36px; }
+  #conversationsContent .conversation .speaker b { font-size: 14px; }
+  #conversationsContent .conversation .answer p,
+  #conversationsContent .conversation .userText { font-size: 14px; line-height: 1.75; }
+  #conversationsContent .conversation .member { width: 28px; height: 28px; font-size: 13px; }
+  #conversationsContent .conversation .userTalk { max-width: calc(100% - 39px); }
+  #conversationsContent .conversation .userText { padding: 10px 13px; }
+  #conversationsContent .conversation .userBelow .ico { opacity: .7; }
+  #conversationsContent .conversation .userTurn { gap: 8px; }
+  #conversationsContent .conversation .planCard > .btw { padding: 13px 14px 9px; }
+  #conversationsContent .conversation .planSteps { padding: 0 13px 10px; }
+  #conversationsContent .conversation .planStep { gap: 10px; padding: 7px 0; }
+  #conversationsContent .conversation .planStep b { font-size: 13px; }
+  #conversationsContent .conversation .planStep small { font-size: 12px; }
+  #conversationsContent .conversation .planStep .stepIcon { width: 29px; height: 29px; }
+  #conversationsContent .conversation .planFoot { gap: 8px; padding: 9px 12px; }
+  #conversationsContent .conversation .planGo.btn { padding-inline: 10px; font-size: 12px; }
+  #conversationsContent .conversation .refJump { font-size: 12px; }
+  #conversationsContent .conversation .turnActions { margin-top: 6px; }
+  #conversationsContent .conversation .writeZone { padding: 7px 11px 10px; }
+  #conversationsContent .conversation .composeNew { padding: 10px 11px; border-radius: 14px; }
+  #conversationsContent .conversation .composeMeta { justify-content: center; margin: 6px 0 0; }
+  #conversationsContent .conversation .composeMeta span + span { display: none; }
+  #conversationsContent .conversation .composeNew [name="content"] { min-height: 40px; padding: 1px 0; font-size: 14px; }
+  #conversationsContent .conversation .composerSelect { gap: 5px; padding: 6px 4px; font-size: 12px; }
+  #conversationsContent .conversation .chatToolbar,
+  #conversationsContent .conversation .chatToolbar > .row { gap: 4px; }
+  #conversationsContent .conversation .composerSelect .clip { max-width: 84px; }
+  #conversationsContent .conversation .chatToolbar .sep { display: none; }
+  #conversationsContent .conversation .sendMsg { width: 32px; height: 32px; border-radius: 10px; }
+  #conversationsContent .conversation .addQuote { width: 29px; min-width: 29px; height: 29px; margin-right: 3px; }
+  #conversationsContent .conversation [data-chat-menu]:is([data-menu="models"], [data-menu="roles"]) { left: 0; width: 100%; }
+  #conversationsContent .conversation .chatStart h2 { font-size: 19px; }
+  #conversationsContent .conversation .chatStart .harborBot { width: 51px; height: 51px; }
+  #conversationsContent .conversation .quickStart { gap: 7px; margin-top: 5px; }
+  #conversationsContent .conversation .chatStart .panel { max-width: 100%; }
+}
+
+@media (pointer: coarse) {
+  #conversationsContent .conversation :is(.threadWrap .rowMore, .userBelow .ico) { opacity: .75; pointer-events: auto; }
+  #conversationsContent .conversation .threadPick small { display: none; }
+  #conversationsContent .conversation .threadPick { min-height: 45px; padding-right: 33px; }
+}
+
+@media (max-height: 530px) {
+  #conversationsContent .conversation .composeMeta { display: none; }
+  #conversationsContent .conversation .composeNew { padding: 5px 10px; }
+  #conversationsContent .conversation .composeNew [name="content"] { min-height: 25px; max-height: 50px; font-size: 14px; }
+  #conversationsContent .conversation .chatTop { height: 42px; }
+}
+
+/* These refinements intentionally follow the original responsive rules. */
+#conversationsContent .conversation .chatHistory { scrollbar-width: none; }
+#conversationsContent .conversation .threadWrap .threadPick { gap: 7px; padding: 9px; }
+#conversationsContent .conversation .historyGroup h3 { padding-top: 16px; }
+#conversationsContent .conversation .threadWrap.current .threadPick { font-weight: 500; }
+#conversationsContent .conversation .turnBody { padding-bottom: 10px; }
+
+@media (min-height: 836px) and (max-height: 930px) {
+  #conversationsContent .conversation .turnBody { gap: 17px; padding-top: 25px; }
+  #conversationsContent .conversation .planSteps { padding-bottom: 9px; }
+  #conversationsContent .conversation .planStep { padding: 7px 0; }
+  #conversationsContent .conversation .planCard { margin-top: 14px; }
+  #conversationsContent .conversation .writeZone { padding-top: 7px; }
+}
+
+@media (max-height: 835px) {
+  #conversationsContent .conversation .userBelow { height: 17px; }
+  #conversationsContent .conversation .turnBody { gap: 12px; padding-top: 18px; padding-bottom: 7px; }
+  #conversationsContent .conversation .planSteps { padding-bottom: 8px; }
+  #conversationsContent .conversation .turnActions { margin-top: 5px; }
+  #conversationsContent .conversation .planCard > .btw { padding-block: 9px 4px; }
+  #conversationsContent .conversation .threadWrap .threadPick { padding: 8px; }
+  #conversationsContent .conversation .historyGroup h3 { padding-top: 10px; }
+  #conversationsContent .conversation .planStep:not(:last-child) .stepIcon::after { height: 10px; }
+}
+
+@media (max-height: 735px) {
+  #conversationsContent .conversation.harbor-conversation-shell .planStep small { display: none; }
+  #conversationsContent .conversation.harbor-conversation-shell .planStep .stepIcon { width: 24px; height: 24px; border-radius: 7px; }
+  #conversationsContent .conversation .planStep .stepIcon svg { width: 14px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planStep:not(:last-child) .stepIcon::after { top: 26px; height: 6px; }
+  #conversationsContent .conversation .planCard > .btw { padding-top: 10px; }
+  #conversationsContent .conversation.harbor-conversation-shell .userBelow { display: none; }
+  #conversationsContent .conversation .turnBody { gap: 15px; }
+  #conversationsContent .conversation .composeMeta { display: none; }
+  #conversationsContent .conversation .planFoot { padding-block: 6px; }
+  #conversationsContent .conversation .planCard { margin-top: 10px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planStep { padding-block: 5px; }
+  #conversationsContent .conversation .writeZone { padding-top: 6px; }
+  #conversationsContent .conversation .composeNew { padding-block: 8px; }
+  #conversationsContent .conversation .chatToolbar { margin-top: 4px; }
+  #conversationsContent .conversation.harbor-conversation-shell .turnActions { margin-top: 4px; }
+}
+
+@media (max-width: 1040px) and (min-height: 736px) and (max-height: 870px) {
+  #conversationsContent .conversation.harbor-conversation-shell .planStep { padding-block: 5px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planStep small { margin-top: 0; }
+  #conversationsContent .conversation.harbor-conversation-shell .planSteps { padding-bottom: 8px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planFoot { padding-block: 7px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planCard > .btw { padding-block: 11px 5px; }
+  #conversationsContent .conversation.harbor-conversation-shell .planCard { margin-top: 12px; }
+  #conversationsContent .conversation.harbor-conversation-shell .turnBody { gap: 12px; padding-block: 19px 7px; }
+  #conversationsContent .conversation .chatMain .answer p { line-height: 1.65; }
+  #conversationsContent .conversation .chatMain .answer > * + * { margin-top: 6px; }
+  #conversationsContent .conversation .chatMain .userBelow { height: 18px; }
+  #conversationsContent .conversation .turnActions { margin-top: 5px; }
+}
+
+@media (min-width: 1041px) and (max-width: 1300px) {
+  #conversationsContent .conversation.harbor-conversation-shell { --rail: 243px; }
+  #conversationsContent .conversation .threadPick small { font-size: 12px; }
+  #conversationsContent .conversation .threadWrap .threadPick { gap: 6px; padding-inline: 8px; font-size: 13px; }
+}
+
+@media (min-width: 1301px) and (max-width: 1450px) {
+  #conversationsContent .conversation.harbor-conversation-shell { --rail: 263px; }
+}

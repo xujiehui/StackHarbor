@@ -9,6 +9,11 @@
   <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="generated/tailwind.css">
   <link rel="stylesheet" href="workbench.css">
+  <link rel="stylesheet" href="harbor.css">
+  <link rel="stylesheet" href="harbor-overview.css">
+  <link rel="stylesheet" href="harbor-conversations.css">
+  <link rel="stylesheet" href="harbor-requirements.css">
+  <link rel="stylesheet" href="harbor-ai.css">
   <script src="generated/lucide.min.js"></script>
   <script src="local-shift.js"></script>
   <script src="privacy.js"></script>
@@ -34,35 +39,41 @@
 </head>
 <body class="font-sans antialiased">
   <header class="app-header">
-    <div class="app-brand">
-      <img class="brand-icon" src="../guizhan.png" alt="">
-      <span title="归栈">StackHarbor</span>
+    <div class="harbor-window-toolbar">
+      <div class="harbor-window-controls" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="harbor-icon-button" data-shell-action="sidebar" aria-label="切换侧栏" title="切换侧栏"><i data-lucide="panel-left"></i></button>
+      <button class="harbor-icon-button harbor-desktop" id="harborBack" data-shell-action="back" aria-label="返回" title="返回"><i data-lucide="chevron-left"></i></button>
+      <button class="harbor-icon-button harbor-desktop" id="harborForward" data-shell-action="forward" aria-label="前进" title="前进"><i data-lucide="chevron-right"></i></button>
     </div>
-    <div class="toolbar-project select-shell">
-      <i data-lucide="git-branch" class="select-leading" aria-hidden="true"></i>
-      <select id="projectSelect" aria-label="切换项目或本地仓库">
-        <option value="local-setup" disabled selected>本地模式 · 未选择仓库</option>
-        <option value="local" hidden></option>
-        <option value="pick-local" hidden>选择本地 Git 仓库…</option>
-      </select>
-      <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
-    </div>
+    <button class="harbor-search" data-shell-action="search" aria-label="搜索任务、项目或功能"><i data-lucide="search"></i><span>搜索任务、项目或功能…</span><kbd>⌘ K</kbd></button>
     <div class="toolbar-actions">
-      <button id="exportJsonBtn" class="icon-button" aria-label="导出批次配置" title="导出批次任务配置 JSON（可直接导入本地 Go Daemon）">
-        <i data-lucide="download" class="w-4 h-4"></i>
-      </button>
-      <button id="toggleShiftBtn" class="shift-button" disabled>
-        <i data-lucide="folder-open" class="w-4 h-4"></i><span>选择本地仓库</span>
-      </button>
+      <button id="daemonPill" class="harbor-engine-status harbor-desktop" data-shell-action="diagnostics"><span class="harbor-online-dot rounded-full"></span><span id="engineModeLabel">本地引擎在线</span></button>
+      <span class="harbor-separator harbor-desktop"></span>
+      <button class="harbor-icon-button" data-shell-action="notifications" aria-label="通知" title="通知"><i data-lucide="bell"></i><span id="notificationDot" hidden></span></button>
+      <button class="harbor-icon-button" data-shell-action="themes" aria-label="外观主题" title="外观主题"><i data-lucide="palette"></i></button>
+      <button class="harbor-icon-button" data-shell-action="index" aria-label="界面索引" title="界面索引"><i data-lucide="ellipsis"></i></button>
     </div>
   </header>
 
   <div class="app-workbench">
     <aside class="app-sidebar" aria-label="工作台侧栏">
-      <div class="sidebar-heading">工作流程</div>
+      <button class="app-brand" data-shell-action="home" title="工作台">
+        <svg width="29" height="29" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M18 1 35 9.5 18 18 1 9.5Z"/><path opacity=".78" d="m1 14 17 8.5L35 14v6L18 28.5 1 20Z"/><path opacity=".52" d="m1 23 17 8 17-8v4.5L18 36 1 27.5Z"/></svg>
+        <span class="sidebar-label">StackHarbor</span>
+      </button>
+      <div class="toolbar-project select-shell">
+        <i data-lucide="folder" class="select-leading" aria-hidden="true"></i>
+        <select id="projectSelect" aria-label="切换项目或本地仓库">
+          <option value="local-setup" disabled selected>未选择仓库</option>
+          <option value="local" hidden></option>
+          <option value="pick-local" hidden>选择本地 Git 仓库…</option>
+        </select>
+        <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
+        <button class="harbor-collapsed-project" data-shell-action="projects" aria-label="切换项目"><i data-lucide="folder"></i></button>
+      </div>
+      <div class="sidebar-heading">工作区</div>
       <nav class="workspace-nav" aria-label="核心视图切换">
         <button data-tab="home" class="nav-tab" aria-controls="view-home" aria-current="true"><i data-lucide="layout-dashboard"></i><span>工作台</span></button>
-        <button data-tab="tutorial" class="nav-tab" aria-controls="view-tutorial"><i data-lucide="book-open"></i><span>使用引导</span></button>
         <button data-tab="conversations" class="nav-tab" aria-controls="view-conversations"><i data-lucide="messages-square"></i><span>AI 对话</span></button>
         <button data-tab="project" class="nav-tab" aria-controls="view-project"><i data-lucide="folder-git-2"></i><span>项目空间</span></button>
         <button data-tab="requirements" class="nav-tab" aria-controls="view-requirements"><i data-lucide="clipboard-list"></i><span>需求中心</span></button>
@@ -73,45 +84,22 @@
           <i data-lucide="activity" class="w-4 h-4"></i><span>运行监控</span><span id="monitorPulse" class="monitor-pulse animate-pulse hidden"></span>
         </button>
         <button data-tab="triage" class="nav-tab" aria-controls="view-triage">
-          <i data-lucide="sunrise" class="w-4 h-4"></i><span>交付中心</span><span id="badgeTriageCount" class="nav-count">0</span>
+          <i data-lucide="package" class="w-4 h-4"></i><span>交付中心</span><span id="badgeTriageCount" class="nav-count">0</span>
         </button>
-        <button data-tab="settings" class="nav-tab" aria-controls="view-settings"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>执行设置</span></button>
-        <button data-tab="ai-settings" class="nav-tab" aria-controls="view-ai-settings"><i data-lucide="bot" class="w-4 h-4"></i><span>AI 设置</span></button>
-        <button data-tab="team" class="nav-tab" aria-controls="view-team"><i data-lucide="users" class="w-4 h-4"></i><span>AI 团队</span></button>
       </nav>
-
+      <div class="sidebar-heading">配置与工具</div>
+      <nav class="workspace-nav" aria-label="配置与工具">
+        <button data-tab="team" class="nav-tab" aria-controls="view-team"><i data-lucide="users" class="w-4 h-4"></i><span>AI 团队</span></button>
+        <button data-tab="ai-settings" class="nav-tab" aria-controls="view-ai-settings"><i data-lucide="cpu" class="w-4 h-4"></i><span>AI 设置</span></button>
+        <button data-tab="settings" class="nav-tab" aria-controls="view-settings"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i><span>执行设置</span></button>
+        <button data-tab="tools" class="nav-tab" aria-controls="view-tools"><i data-lucide="wrench"></i><span>更多工具</span></button>
+      </nav>
       <div class="sidebar-footer">
-        <div class="shift-status">
-          <div class="sidebar-heading">当前批次</div>
-          <div id="daemonPill" class="flex flex-col gap-1.5 text-xs">
-            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span id="engineModeLabel" class="font-medium">本地模式</span></div>
-            <span id="awakeLabel" class="text-slate-400 flex items-center gap-1"><i data-lucide="coffee" class="w-3 h-3"></i>防休眠待机</span>
-          </div>
-        </div>
-
-        <div class="theme-control">
-          <label for="themeSelect" class="sidebar-heading">外观主题</label>
-          <div id="themePreviews" role="group" aria-label="快速切换主题"></div>
-          <div class="select-shell">
-            <span class="select-leading theme-swatch" aria-hidden="true"></span>
-            <select id="themeSelect" aria-label="切换应用主题" title="切换应用主题">
-              <optgroup label="浅色">
-                <option value="paper">云白钴蓝</option>
-                <option value="sage">青瓷松绿</option>
-                <option value="sand">杏仁陶橙</option>
-              </optgroup>
-              <optgroup label="深色">
-                <option value="jade" selected>归栈夜翠（默认）</option>
-                <option value="midnight">墨夜琥珀</option>
-                <option value="ocean">深海冰青</option>
-                <option value="dusk">暮光藤紫</option>
-              </optgroup>
-            </select>
-            <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
-          </div>
-        </div>
+        <button data-tab="tutorial" class="nav-tab" aria-controls="view-tutorial"><i data-lucide="book-open"></i><span>使用引导</span></button>
+        <button data-tab="index" class="nav-tab" aria-controls="view-index"><i data-lucide="layers"></i><span>界面索引</span><kbd>?</kbd></button>
       </div>
     </aside>
+    <button class="harbor-sidebar-shade" data-shell-action="sidebar" aria-label="关闭侧栏" hidden></button>
 
     <div class="workspace-content">
 
@@ -123,15 +111,39 @@
   <!-- Main Content -->
   <main class="workspace-main">
     <section id="view-home" class="workspace-view hidden" aria-label="工作台"></section>
+    <section id="view-tools" class="workspace-view hidden" aria-label="更多工具"></section>
+    <section id="view-index" class="workspace-view hidden" aria-label="界面索引"></section>
+    <section id="view-workflows" class="workspace-view hidden" aria-label="工作流"></section>
+    <section id="view-themes" class="workspace-view hidden" aria-labelledby="themesHeading">
+      <div class="view-intro"><div><h1 id="themesHeading">外观主题</h1></div><span class="harbor-muted">即时应用，自动保存</span></div>
+      <div id="themePreviews" role="group" aria-label="快速切换主题"></div>
+      <div class="theme-control work-panel">
+        <label for="themeSelect">当前主题</label>
+        <div class="select-shell">
+          <span class="select-leading theme-swatch" aria-hidden="true"></span>
+          <select id="themeSelect" aria-label="切换应用主题" title="切换应用主题">
+            <optgroup label="深色">
+              <option value="jade" selected>归栈夜翠</option><option value="midnight">墨夜琥珀</option><option value="ocean">深海冰青</option><option value="dusk">暮光藤紫</option>
+            </optgroup>
+            <optgroup label="浅色">
+              <option value="paper">云白钴蓝</option><option value="sage">青瓷松绿</option><option value="sand">杏仁陶橙</option>
+            </optgroup>
+          </select>
+          <i data-lucide="chevrons-up-down" class="select-trailing" aria-hidden="true"></i>
+        </div>
+      </div>
+    </section>
     <section id="view-tutorial" class="workspace-view hidden" aria-labelledby="tutorialHeading">
       <div class="view-intro">
-        <div><p class="view-step"><span>START</span> 快速上手</p><h1 id="tutorialHeading">使用引导</h1><p class="view-description">从选择仓库到验收交付，按下面 4 步完成第一次任务。</p></div>
+        <div><h1 id="tutorialHeading">使用引导</h1></div><button class="secondary-button" data-shell-action="welcome"><i data-lucide="monitor" class="w-4 h-4"></i>首次启动</button>
       </div>
-      <div class="tutorial-grid">
-        <article class="work-panel tutorial-step"><span class="tutorial-number">01</span><div><h2>选择本地 Git 仓库</h2><p>点击右上角「选择本地仓库」，打开一个已有提交的项目。归栈会为每个项目单独保存任务和设置。</p><button data-tutorial-action="pick-repo" class="secondary-button">选择本地仓库</button></div></article>
-        <article class="work-panel tutorial-step"><span class="tutorial-number">02</span><div><h2>配置执行设置</h2><p>在执行设置中确认并发数、停止时间、保护路径和可信的质量检查命令。门禁命令会在隔离 Worktree 中运行。</p><button data-tutorial-action="settings" class="secondary-button">查看执行设置</button></div></article>
-        <article class="work-panel tutorial-step"><span class="tutorial-number">03</span><div><h2>创建并执行任务</h2><p>在任务中心新建任务或批量粘贴 Markdown 待办，写清楚改动范围和验收标准，再点击「开始执行」。</p><button data-tutorial-action="queue" class="secondary-button">前往任务中心</button></div></article>
-        <article class="work-panel tutorial-step"><span class="tutorial-number">04</span><div><h2>检查结果并交付</h2><p>在运行监控查看日志，在交付中心核对差异与门禁结果。确认无误后验收并合并，归栈会清理对应 Worktree。</p><button data-tutorial-action="triage" class="secondary-button">查看交付中心</button></div></article>
+      <div class="harbor-guide-hero"><div class="harbor-guide-art"></div><div><h2>第一次使用归栈</h2><p>从一个本地项目开始，跟踪 AI 任务直到验收。</p></div></div>
+      <div class="work-panel harbor-guide-steps">
+        <div class="panel-heading"><h2>快速上手</h2></div>
+        <article class="harbor-guide-step"><i data-lucide="folder"></i><div><h3>选择本地 Git 仓库</h3><p>选择已有提交的项目。归栈会为每个项目单独保存任务和设置。</p></div><button data-tutorial-action="pick-repo" class="secondary-button">选择仓库</button></article>
+        <article class="harbor-guide-step"><i data-lucide="sliders-horizontal"></i><div><h3>检查执行设置</h3><p>配置并发数、截止时间、可信的检查命令和受保护路径。</p></div><button data-tutorial-action="settings" class="secondary-button">执行设置</button></article>
+        <article class="harbor-guide-step"><i data-lucide="list-todo"></i><div><h3>创建并执行任务</h3><p>填写目标和验收条件，在执行安排中确认本轮的任务范围。</p></div><button data-tutorial-action="queue" class="secondary-button">任务中心</button></article>
+        <article class="harbor-guide-step"><i data-lucide="package"></i><div><h3>检查结果并交付</h3><p>查看日志与代码差异。所有必选门禁通过后，再确认合并。</p></div><button data-tutorial-action="triage" class="secondary-button">交付中心</button></article>
       </div>
       <div class="work-panel tutorial-note"><i data-lucide="shield-check" class="w-5 h-5"></i><p><strong>安全提示：</strong>首次使用建议先用一个可随时恢复的测试仓库验证流程。真实项目不会自动推送远程分支，所有合并都需要人工确认。</p></div>
     </section>
@@ -140,7 +152,6 @@
     <section id="view-requirements" class="workspace-view hidden"><div class="view-intro"><h1>需求中心</h1></div><div class="space-y-4" id="requirementsContent"></div></section>
     <section id="view-conversations" class="workspace-view hidden" aria-label="AI Agent 对话"><div id="conversationsContent"></div></section>
     <section id="view-ai-settings" class="workspace-view hidden" aria-labelledby="aiSettingsTitle">
-      <div class="view-intro"><div><h1 id="aiSettingsTitle">AI 设置</h1><p class="view-description">统一管理默认 CLI 与模型，并验证模型是否真正连通。无需选择项目。</p></div></div>
       <div id="aiSettingsContent"></div>
     </section>
 
@@ -148,7 +159,6 @@
     <section id="view-queue" class="workspace-view" aria-labelledby="queueHeading">
         <div class="view-intro">
           <div>
-            <p class="view-step"><span>01</span> 准备任务</p>
             <h1 id="queueHeading">任务中心</h1>
             <p id="queueModeHint" class="view-description">先选择本地 Git 仓库，再设置门禁命令并创建任务。</p>
             <div id="localTools" hidden class="text-xs mt-2 space-x-3">
@@ -166,32 +176,40 @@
               </div>
             </div>
           </div>
-          <div id="queueTaskActions" hidden class="flex flex-wrap items-center gap-2">
+          <div class="harbor-page-actions">
+            <div id="queueTaskActions" hidden class="flex flex-wrap items-center gap-2">
             <button id="openBatchModalBtn" class="secondary-button">
               <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
-              批量添加任务
+              批量添加
             </button>
-            <button id="openNewTaskModalBtn" class="primary-button">
+            <button id="openNewTaskModalBtn" class="secondary-button">
               <i data-lucide="plus" class="w-4 h-4"></i>
               新建任务
             </button>
+            </div>
+            <button class="primary-button" data-shell-action="schedule"><i data-lucide="play" class="w-4 h-4"></i>执行安排</button>
           </div>
         </div>
-
-      <div class="work-panel flex flex-wrap items-center justify-between gap-3 p-4 mb-4">
+      <div id="harborQueueTabs" class="harbor-tabs" role="group" aria-label="按任务状态筛选"></div>
+      <details id="executionArrangement" class="harbor-arrangement work-panel">
+        <summary>执行安排<span class="harbor-muted">选择任务与触发方式</span></summary>
+      <div class="flex flex-wrap items-center justify-between gap-3 p-4">
         <p id="executionLimits" class="text-xs text-slate-400 break-words"></p>
         <button id="editExecutionSettings" class="secondary-button">调整执行设置</button>
       </div>
-      <div id="taskExecutionPanel" class="mb-4" hidden></div>
+      <div id="taskExecutionPanel" hidden></div>
+      <div class="harbor-arrangement-footer"><button id="toggleShiftBtn" class="shift-button" disabled><i data-lucide="folder-open" class="w-4 h-4"></i><span>选择本地仓库</span></button></div>
+      </details>
       <div class="work-panel queue-panel">
         <div class="panel-heading">
           <div class="panel-title">
-            <span class="panel-icon"><i data-lucide="list-todo" class="w-4 h-4"></i></span>
-            <div><h2>任务队列</h2><p>任务按队列顺序派发，依赖通过后才会运行。</p></div>
+            <h2>任务队列</h2><span id="queueSummaryPill" class="nav-count"></span>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <button id="clearHistoryTasksBtn" type="button" class="secondary-button" hidden>清理历史任务</button>
-            <span id="queueSummaryPill" class="summary-pill"></span>
+            <button class="harbor-text-button" data-shell-action="dependencies"><i data-lucide="git-branch"></i>计划与依赖</button>
+            <button class="harbor-icon-button" data-shell-action="queue-filter" aria-label="筛选任务"><i data-lucide="list-filter"></i></button>
+            <button id="exportJsonBtn" class="harbor-icon-button" aria-label="导出批次配置" title="导出批次任务配置 JSON"><i data-lucide="ellipsis"></i></button>
           </div>
         </div>
         <div id="queueListContainer" class="divide-y divide-slate-800"></div>
@@ -201,7 +219,7 @@
     <section id="view-settings" class="workspace-view hidden" aria-labelledby="executionSettingsTitle">
       <div class="view-intro">
         <div><h1 id="executionSettingsTitle">执行设置</h1><p id="settingsProject" class="view-description break-all"></p></div>
-        <button id="returnToQueue" class="secondary-button">返回任务中心</button>
+        <div class="harbor-page-actions"><button id="returnToQueue" class="secondary-button"><i data-lucide="list-todo" class="w-4 h-4"></i>任务中心</button><button class="primary-button" data-shell-action="save-execution"><i data-lucide="check" class="w-4 h-4"></i>保存设置</button></div>
       </div>
       <details class="work-panel policy-panel" open>
         <summary class="panel-heading">
@@ -212,7 +230,9 @@
           <span class="policy-toggle"><span class="when-open">收起</span><span class="when-closed">展开</span><i data-lucide="chevron-down" class="w-4 h-4"></i></span>
         </summary>
         <fieldset id="queueSettings" disabled class="min-w-0">
-        <h3>调度与保活</h3>
+        <section class="work-panel harbor-policy-block">
+        <div class="panel-heading"><h2><i data-lucide="clock-3" class="w-4 h-4 text-slate-400"></i>调度与保活</h2></div>
+        <div class="harbor-policy-body">
         <div class="policy-grid">
           <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
             <label class="text-[11px] text-slate-400 block mb-1.5">最大并行 Worktree 槽位</label>
@@ -241,12 +261,16 @@
             <p class="text-[11px] text-slate-500 font-mono mt-1">caffeinate / systemd-inhibit</p>
           </div>
         </div>
-
-        <h3>质量检查与路径保护</h3>
+        </div>
+        </section>
+        <section class="work-panel harbor-policy-block">
+        <div class="panel-heading"><h2><i data-lucide="shield-check" class="w-4 h-4 text-slate-400"></i>质量检查与路径保护</h2>
         <div id="qualitySettings" hidden class="flex flex-wrap gap-3">
           <button id="gatesButton" class="secondary-button">质量检查与基线</button>
           <button id="crossReviewButton" class="secondary-button">交叉审查</button>
         </div>
+        </div>
+        <div class="harbor-policy-body">
         <div class="policy-columns">
           <div class="rounded-lg bg-obsidian-850 border border-slate-800 p-3">
             <label for="cfgVerifyCmd" class="text-[11px] text-slate-400 block mb-1">项目默认质量检查命令 (verify_cmd)</label>
@@ -258,6 +282,9 @@
             <input id="protectedPathInput" hidden placeholder="例如 config/*.json，回车添加" class="mt-2 w-full bg-obsidian-950 border border-slate-700 rounded px-2 py-1 text-xs font-mono" />
           </div>
         </div>
+        <p class="harbor-policy-note"><i data-lucide="shield" class="w-4 h-4"></i>命中受保护路径或必选检查失败的任务将暂停交付，等待人工处理。</p>
+        </div>
+        </section>
         </fieldset>
       </details>
 
@@ -266,8 +293,9 @@
     <!-- ==================== VIEW 2: LIVE MONITOR ==================== -->
     <section id="view-monitor" class="workspace-view hidden" aria-labelledby="monitorHeading">
       <div class="view-intro">
-        <div><p class="view-step"><span>02</span> 跟踪执行</p><h1 id="monitorHeading">运行监控</h1>
+        <div><h1 id="monitorHeading">运行监控</h1>
           <p class="view-description">查看任务进度、实时日志与护栏状态。</p></div>
+        <div class="harbor-page-actions"><button class="secondary-button" data-shell-action="guards"><i data-lucide="shield" class="w-4 h-4"></i>执行护栏</button><button id="harborMonitorBatchAction" class="primary-button" data-shell-action="schedule"><i data-lucide="calendar-days" class="w-4 h-4"></i>执行安排</button></div>
       </div>
       <div class="monitor-metrics">
         <div class="rounded-xl border border-slate-800 bg-obsidian-900 p-3.5">
@@ -297,7 +325,7 @@
       </div>
 
       <!-- Execution Guards -->
-      <div class="work-panel guard-panel">
+      <div class="work-panel guard-panel" hidden>
         <div class="panel-heading">
           <div class="panel-title">
             <span class="panel-icon"><i data-lucide="shield" class="w-4 h-4"></i></span>
@@ -347,11 +375,10 @@
     <section id="view-triage" class="workspace-view hidden" aria-labelledby="triageHeading">
       <div class="view-intro">
         <div>
-          <p class="view-step"><span>03</span> 检查产出</p>
           <h1 id="triageHeading">交付中心</h1>
           <p id="triageProgressText" class="view-description" aria-live="polite"></p>
         </div>
-        <div class="shortcut-hints"><span><kbd>J</kbd><kbd>K</kbd> 切单</span><span><kbd>A</kbd> 验收</span><span><kbd>R</kbd> 打回</span></div>
+        <div class="harbor-page-actions"><button class="secondary-button" data-shell-action="report"><i data-lucide="file-text" class="w-4 h-4"></i>批次报告</button><button class="secondary-button" data-shell-action="export-report"><i data-lucide="download" class="w-4 h-4"></i>导出 Markdown</button></div>
       </div>
       <div id="shiftReport" hidden class="work-panel p-4 text-xs">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -364,7 +391,7 @@
       <div class="review-toolbar work-panel">
           <span class="font-medium">验收状态</span>
           <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="按验收状态筛选">
-            <button data-tfilter="all" class="triage-filter" aria-pressed="true">全部 <span data-filter-count class="font-mono opacity-80">0</span></button>
+            <button data-tfilter="all" class="triage-filter" aria-pressed="true">全部交付 <span data-filter-count class="font-mono opacity-80">0</span></button>
             <button data-tfilter="pending" class="triage-filter" aria-pressed="false">待验收 <span data-filter-count>0</span></button>
             <button data-tfilter="ready_for_review" class="triage-filter" aria-pressed="false">全绿通过 <span data-filter-count class="font-mono opacity-80">0</span></button>
             <button data-tfilter="needs_human" class="triage-filter" aria-pressed="false">需人工介入 <span data-filter-count class="font-mono opacity-80">0</span></button>
@@ -377,14 +404,23 @@
       </div>
 
       <div class="review-split">
-        <div id="triageList" class="work-panel" hidden></div>
-        <div id="triageDetail" class="work-panel overflow-hidden"></div>
+        <div class="work-panel"><div class="panel-heading"><div class="panel-title"><i data-lucide="package" class="w-4 h-4 text-slate-400"></i><h2>交付清单</h2><span id="harborDeliveryCount" class="nav-count">0</span></div><span class="harbor-muted">J / K 切换交付</span></div><div id="triageList" hidden></div><div id="harborDeliveryEmpty"></div></div>
       </div>
     </section>
 
   </main>
     </div>
   </div>
+
+  <footer class="harbor-statusbar">
+    <div><button data-shell-action="projects"><i data-lucide="git-branch"></i><span id="harborBranch">未选择仓库</span></button><span class="harbor-separator"></span><button data-shell-action="worktrees"><i data-lucide="layers"></i><span id="harborWorktrees">0 / 2 Worktree</span></button><button data-shell-action="settings" class="harbor-desktop"><i data-lucide="shield-check"></i><span id="awakeLabel">防休眠待机</span></button></div>
+    <div><button data-shell-action="tutorial"><i data-lucide="monitor"></i><span id="harborMode">本地模式</span></button><span class="harbor-desktop">StackHarbor · 归栈</span></div>
+  </footer>
+
+  <dialog id="deliveryReviewDialog" class="harbor-dialog harbor-dialog-wide" aria-label="交付审查">
+    <div class="harbor-dialog-heading"><div><h2>交付审查</h2><p class="harbor-muted">J / K 切换 · A 验收 · R 打回</p></div><button class="harbor-icon-button" data-shell-action="delivery-close" aria-label="关闭交付审查"><i data-lucide="x"></i></button></div>
+    <div class="harbor-dialog-body"><div id="triageDetail" class="work-panel overflow-hidden"></div></div>
+  </dialog>
 
   <!-- Modal: New Task -->
   <div id="newTaskModal" class="app-modal hidden" role="dialog" aria-labelledby="newTaskModalHeading">
@@ -690,7 +726,7 @@
 
     function loadInitialState() {
       const base = {
-        activeTab: 'tutorial',
+        activeTab: 'home',
         shiftActive: false,
         awakeEnabled: true,
         maxConcurrency: 2,
@@ -793,16 +829,16 @@
       localOption.hidden = !activeRepo;
       select.querySelector('[value="local-setup"]').hidden = !desktop;
       select.querySelector('[value="pick-local"]').hidden = !desktop;
-      if (activeRepo) localOption.textContent = `本地 · ${activeRepo.name} (${activeRepo.branch})`;
+      if (activeRepo) localOption.textContent = activeRepo.name;
       select.value = activeRepo ? 'local' : 'local-setup';
-      select.title = select.selectedOptions[0]?.textContent || '';
+      select.title = activeRepo ? `本地 · ${activeRepo.name} (${activeRepo.branch})` : select.selectedOptions[0]?.textContent || '';
       document.getElementById('cfgVerifyCmd').value = state.verifyCmd;
       document.getElementById('cfgStopTime').value = state.stopTime;
       document.getElementById('queueModeHint').textContent = activeRepo
         ? `真实执行 · ${activeRepo.repoPath}。仅运行可信仓库；独立门禁会以本机用户权限运行。`
         : demoMode ? '当前为演示模式，不运行真实 CLI，也不修改仓库。'
         : '先选择已有提交的本地 Git 仓库。真实执行需要本机已安装并登录 Claude Code 或 Codex。';
-      document.getElementById('engineModeLabel').textContent = demoMode ? '演示模式' : '真实本地执行';
+      document.getElementById('engineModeLabel').textContent = demoMode ? '界面预览模式' : '本地引擎在线';
       document.getElementById('monitorStreamLabel').textContent = demoMode ? '演示日志' : '本地 CLI 实时日志';
       document.getElementById('queueSettings').disabled = needsRepository;
       document.getElementById('queueTaskActions').hidden = needsRepository;
@@ -1236,7 +1272,8 @@
       document.getElementById('badgeTriageCount').textContent = triageCount;
 
       document.querySelectorAll('.nav-tab').forEach(button => {
-        button.setAttribute('aria-current', String(button.dataset.tab === state.activeTab));
+        const active = button.dataset.tab === state.activeTab || button.dataset.tab === 'tools' && state.activeTab === 'workflows';
+        button.setAttribute('aria-current', String(active));
       });
 
       const qualityChecks = state.gates?.length ? `${state.gates.length} 阶段检查` : state.verifyCmd ? '已设置检查命令' : '未设置默认检查';
@@ -1264,6 +1301,7 @@
         awakeLabel.innerHTML = '<i data-lucide="coffee" class="w-3 h-3"></i>防休眠待机';
         awakeLabel.className = 'text-slate-400 flex items-center gap-1';
       }
+      renderHarborShell();
     }
 
     const expandedPrompts = new WeakSet();
@@ -1298,7 +1336,9 @@
         <button id="addProtectedPathBtn" class="px-2 py-0.5 rounded bg-obsidian-950 hover:bg-obsidian-800 text-slate-400 border border-dashed border-slate-700 text-[11px]">+ 添加路径</button>
       `;
 
-      document.getElementById('queueSummaryPill').textContent = `共 ${state.tasks.length} 单`;
+      const visibleTasks = getHarborQueueTasks();
+      document.getElementById('queueSummaryPill').textContent = String(visibleTasks.length);
+      renderHarborQueueTabs();
 
       const cleanupLocked = isQueueCleanupLocked();
       const cleanupTasks = localShift.getHistoryCleanupTasks(state.tasks);
@@ -1309,47 +1349,36 @@
       cleanupButton.title = '仅清理已合并、已验收、已发布、已丢弃且无 Worktree、未被保留任务引用的记录；不删除代码、分支或历史报告。';
 
       const list = document.getElementById('queueListContainer');
-      if (state.tasks.length === 0) {
+      if (visibleTasks.length === 0) {
         const emptyQueueMessage = !demoMode && !activeRepo
           ? '队列为空。请先点击右上角「选择本地仓库」。'
           : '队列为空，点击「新建任务」或「批量添加任务」添加任务。';
-        list.innerHTML = renderEmptyState({ icon: 'list-todo', title: '暂无任务', description: emptyQueueMessage });
+        list.innerHTML = renderEmptyState({ icon: 'list-todo', title: state.tasks.length ? '没有符合条件的任务' : '当前没有任务', description: state.tasks.length ? '切换状态或筛选条件查看其他任务。' : emptyQueueMessage,
+          action: 'queue', actionLabel: '查看全部任务' });
         return;
       }
 
-      list.innerHTML = state.tasks.map((t, idx) => {
+      list.innerHTML = visibleTasks.map(({ task: t, index: idx }) => {
         const sm = t.reportOnly && t.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[t.status] || statusMeta.queued;
         const removalReason = activeRepo ? localShift.getTaskRemovalReason(t, state.tasks) : '';
         const removalLabel = activeRepo && localShift.isHistoryTask(t) ? '清理历史任务' : '删除任务';
         return `
-          <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-obsidian-850/60 transition-colors">
-            <div class="flex items-start gap-3 min-w-0">
-              <div class="flex flex-col gap-0.5 pt-0.5 shrink-0">
+          <div class="harbor-task-row">
+              <span class="task-status harbor-task-status harbor-tone-${getHarborStatusTone(t.status)}" role="status" aria-label="任务状态：${escapeHtml(sm.label)}"><i data-lucide="${getHarborStatusIcon(t.status)}"></i>${escapeHtml(getHarborStatusLabel(t))}</span>
+              <button type="button" class="harbor-task-open" data-prompt-index="${idx}" aria-expanded="${expandedPrompts.has(t)}">
+                <span class="harbor-task-title">${escapeHtml(t.title)}</span>
+                <span class="harbor-task-meta">${escapeHtml(t.id)} · ${escapeHtml(getTaskReason(t) || t.checkpoint || sm.label)}${t.dependsOn ? ` · 依赖 ${escapeHtml(localShift.dependencyIds(t).join('、'))}` : ''}</span>
+              </button>
+              <span class="harbor-task-provider" title="${escapeHtml(t.model || '')}">${harborProviderIcon(t.provider)}<span>${t.provider === 'claude' ? 'Claude Code' : 'Codex'}</span></span>
+              <i data-lucide="chevron-right" class="harbor-task-chevron"></i>
+              <div class="harbor-task-controls">
                 <button data-move-up="${idx}" aria-label="上移任务" class="text-slate-500 hover:text-slate-200 disabled:opacity-20" ${idx === 0 ? 'disabled' : ''}><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
                 <button data-move-down="${idx}" aria-label="下移任务" class="text-slate-500 hover:text-slate-200 disabled:opacity-20" ${idx === state.tasks.length - 1 ? 'disabled' : ''}><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
-              </div>
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-mono text-[11px] text-slate-500">#${t.id}</span>
-                  <span class="text-sm font-medium text-slate-100 truncate">${escapeHtml(t.title)}</span>
-                  <span class="task-status ${sm.cls}" role="status" aria-label="任务状态：${escapeHtml(sm.label)}">
-                    <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>${sm.label}
-                  </span>
-                  ${t.dependsOn ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">依赖 #${escapeHtml(localShift.dependencyIds(t).join('、#'))}</span>` : ''}
-                </div>
-                <button type="button" class="task-prompt" data-prompt-index="${idx}" aria-expanded="${expandedPrompts.has(t)}">
-                  <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-                  <span>${escapeHtml(t.prompt)}</span>
-                </button>
-              </div>
-            </div>
-            <div class="flex items-center gap-3 shrink-0 pl-7 sm:pl-0">
-              <span class="max-w-[14rem] truncate px-2 py-0.5 rounded bg-obsidian-950 border border-slate-800 text-[11px] font-mono text-slate-300" title="${escapeHtml(activeRepo && t.model || '')}">${t.provider}${activeRepo && t.model ? ` · ${escapeHtml(t.model)}` : ''}</span>
-              <span class="text-[11px] text-slate-500 hidden md:inline">自愈 ${t.retries} 轮</span>
               <button data-del-task="${t.id}" ${cleanupLocked || removalReason ? 'disabled' : ''} class="p-1.5 rounded hover:bg-rose-500/15 text-slate-500 hover:text-rose-300 transition-colors disabled:opacity-30" title="${escapeHtml(removalReason || removalLabel)}" aria-label="${removalLabel} #${escapeHtml(t.id)}">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
-            </div>
+              </div>
+              <div class="harbor-task-prompt"><p>${escapeHtml(t.prompt)}</p><span>模型：${escapeHtml(t.model || 'CLI 默认')} · 最多自动修复 ${t.retries} 轮</span></div>
           </div>
         `;
       }).join('');
@@ -1357,6 +1386,10 @@
 
     function renderMonitor() {
       const runningCount = state.tasks.filter(t => t.status === 'running' || t.status === 'verifying').length;
+      const batchAction = document.getElementById('harborMonitorBatchAction');
+      batchAction.dataset.shellAction = state.shiftActive ? 'stop-batch' : 'schedule';
+      batchAction.className = state.shiftActive ? 'secondary-button danger-button' : 'primary-button';
+      batchAction.innerHTML = `${harborIcon(state.shiftActive ? 'square' : 'calendar-days')}${state.shiftActive ? '停止整批' : '执行安排'}`;
       document.getElementById('kpiSlots').textContent = `${runningCount} / ${state.maxConcurrency}`;
 
       const finished = state.tasks.filter(task => triageStatuses.includes(task.status) && (!activeRepo || ['pass', 'fail'].includes(task.verify.test)));
@@ -1505,6 +1538,9 @@
       const items = getTriageTasks();
       const listEl = document.getElementById('triageList');
       const detailEl = document.getElementById('triageDetail');
+      const emptyEl = document.getElementById('harborDeliveryEmpty');
+      document.getElementById('harborDeliveryCount').textContent = String(items.length);
+      emptyEl.hidden = Boolean(items.length);
       listEl.hidden = !items.length;
       if (!items.length) {
         listEl.replaceChildren();
@@ -1519,6 +1555,8 @@
             description: !demoMode && !activeRepo ? '先选择本地仓库，再添加任务并点击「开始执行」。' : '任务结果会自动汇入这里，供你查看门禁结果和代码变更。',
             action: 'queue', actionLabel: '前往任务中心' });
         }
+        emptyEl.innerHTML = detailEl.innerHTML;
+        document.getElementById('deliveryReviewDialog').close();
         return;
       }
 
@@ -1530,25 +1568,12 @@
       }
 
       listEl.innerHTML = items.map(t => {
-        const sm = t.reportOnly && t.status === 'ready_for_review' ? { ...statusMeta.ready_for_review, label: '报告待验收' } : statusMeta[t.status] || statusMeta.needs_human;
         const selected = t.id === state.selectedTriageId;
-        const adds = t.diffs.reduce((s, d) => s + d.adds, 0);
-        const dels = t.diffs.reduce((s, d) => s + d.dels, 0);
         return `
-          <button data-sel-triage="${t.id}" aria-current="${selected}" class="w-full text-left rounded-xl border p-3.5 transition-colors ${
-            selected ? 'border-accent-500/50 bg-obsidian-800/90 shadow-md shadow-accent-500/5' : 'border-slate-800 bg-obsidian-900 hover:border-slate-700'
-          }">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-[11px] text-slate-400">#${t.id}</span>
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border ${sm.cls}">
-                <span class="w-1.5 h-1.5 rounded-full ${sm.dot}"></span>${sm.label}
-              </span>
-            </div>
-            <div class="text-xs font-semibold text-slate-100 mt-1.5 line-clamp-2">${escapeHtml(t.title)}</div>
-            <div class="flex items-center justify-between text-[11px] font-mono text-slate-400 mt-2">
-              <span>${t.duration}</span>
-              <span><span class="text-emerald-400">+${adds}</span> <span class="text-rose-400">-${dels}</span></span>
-            </div>
+          <button data-sel-triage="${t.id}" aria-current="${selected}">
+            <span class="task-status harbor-tone-${getHarborStatusTone(t.status)}">${harborIcon(getHarborStatusIcon(t.status))}${escapeHtml(getHarborStatusLabel(t))}</span>
+            <span class="harbor-delivery-copy"><strong>${escapeHtml(t.title)}</strong><small>${escapeHtml(t.id)} · ${escapeHtml(t.provider === 'claude' ? 'Claude Code' : 'Codex')} · ${escapeHtml(t.reportOnly ? '只读报告' : t.branch || '等待隔离分支')}</small></span>
+            <span class="harbor-delivery-check">${harborIcon(t.verify.diffGuard === 'fail' ? 'triangle-alert' : 'shield-check')}${t.verify.diffGuard === 'fail' ? '路径拦截' : t.verify.test === 'pass' ? '检查通过' : escapeHtml(getHarborStatusLabel(t))}</span>${harborIcon('chevron-right', 'harbor-task-chevron')}
           </button>
         `;
       }).join('');
@@ -1691,6 +1716,7 @@
       if (state.activeTab === 'ai-settings') aiSettings.render();
       if (state.activeTab === 'team') aiTeam.render();
       if (['home', 'project'].includes(state.activeTab)) renderSections(renderWorkbenchOverview);
+      renderHarborPage();
     }
 
     // ==================== ACTIONS & EVENTS ====================
@@ -1816,6 +1842,9 @@
       if (document.activeElement.matches('input, textarea, select, [contenteditable]')) return;
 
       const key = event.key.toLowerCase();
+      const reviewOpen = document.getElementById('deliveryReviewDialog').open;
+      const otherDialogOpen = [...document.querySelectorAll('dialog[open]')].some(dialog => dialog.id !== 'deliveryReviewDialog');
+      if (otherDialogOpen || !reviewOpen && ['a', 'r'].includes(key)) return;
       if (key === 'j' || key === 'k') {
         const taskButtons = [...document.querySelectorAll('[data-sel-triage]')];
         if (taskButtons.length < 2) return;
@@ -1858,8 +1887,15 @@
       if (tabBtn) {
         const isChangingView = state.activeTab !== tabBtn.dataset.tab;
         state.activeTab = tabBtn.dataset.tab;
+        if (state.activeTab === 'queue') {
+          harborQueueFilter = 'all';
+          harborQueueQuery = harborQueueProvider = '';
+        }
+        document.getElementById('deliveryReviewDialog')?.close();
+        document.body.classList.remove('harbor-menu-open');
+        document.querySelector('.harbor-sidebar-shade').hidden = true;
         renderAll();
-        if (isChangingView) window.scrollTo(0, 0);
+        if (isChangingView) document.querySelector('.workspace-content').scrollTo(0, 0);
         return;
       }
 
@@ -2110,6 +2146,7 @@
         state.showVerifyLog = false;
         state.showRetryBox = false;
         renderTriage();
+        document.getElementById('deliveryReviewDialog').showModal();
         if (window.lucide) lucide.createIcons();
         if (taskHadFocus) document.querySelector(`[data-sel-triage="${CSS.escape(selectedTaskId)}"]`)?.focus({ preventScroll: true });
         return;
@@ -2219,12 +2256,14 @@
 
       if (e.target.closest('#discardTaskBtn')) {
         state.pendingDiscardId = state.selectedTriageId;
+        document.getElementById('deliveryReviewDialog').close();
         document.getElementById('discardModal').classList.remove('hidden');
         return;
       }
       if (e.target.closest('#cancelDiscardBtn')) {
         document.getElementById('discardModal').classList.add('hidden');
         state.pendingDiscardId = null;
+        showHarborDeliveryReview();
         return;
       }
       if (e.target.closest('#confirmDiscardBtn')) {
@@ -2474,6 +2513,7 @@
     document.getElementById('returnToQueue').onclick = () => switchTab('queue');
     bindTaskScope();
     bindOperations();
+    bindHarborShell();
     updateModeControls();
     renderAll();
     if (desktop) {
@@ -2484,7 +2524,9 @@
   <script src="workbench.js"></script>
   <script src="task-execution.js"></script>
   <script src="requirements.js"></script>
+  <script src="conversation-view.js"></script>
   <script src="conversations.js"></script>
+  <script src="harbor.js"></script>
   <script src="generated/app.js"></script>
 </body>
 </html>

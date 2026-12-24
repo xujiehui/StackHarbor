@@ -30,6 +30,18 @@
       preview.dataset.preview = option.value;
       preview.title = `${option.parentElement.label} · ${option.textContent}`;
       preview.setAttribute('aria-label', preview.title);
+      const miniature = document.createElement('span');
+      miniature.className = 'harbor-theme-preview';
+      miniature.setAttribute('aria-hidden', 'true');
+      for (let index = 0; index < 3; index++) miniature.append(document.createElement('i'));
+      const label = document.createElement('span');
+      label.className = 'harbor-theme-label';
+      const name = document.createElement('strong');
+      name.textContent = option.textContent;
+      const scheme = document.createElement('span');
+      scheme.textContent = option.parentElement.label;
+      label.append(name, scheme);
+      preview.append(miniature, label);
       preview.addEventListener('click', () => {
         themeSelect.value = option.value;
         themeSelect.dispatchEvent(new Event('change', { bubbles: true }));

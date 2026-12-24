@@ -589,62 +589,8 @@ button[data-diff-idx] { min-width: 0; max-width: 100%; text-align: left; }
   :is(button, select) { transition: none !important; }
 }
 
-/* Keep the preview palette local to the default dark conversation view. */
-body:has(#view-conversations:not(.hidden) .conversation-shell) {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  height: 100dvh;
-  --agent-canvas: rgb(var(--theme-surface-950));
-  --agent-sidebar: rgb(var(--theme-sidebar));
-  --agent-panel: rgb(var(--theme-surface-900));
-  --agent-raised: rgb(var(--theme-surface-850));
-  --agent-line: rgb(var(--theme-line));
-  --agent-line-strong: rgb(var(--theme-outline));
-  --agent-text: rgb(var(--theme-text));
-  --agent-muted: rgb(var(--theme-muted));
-  --agent-quiet: var(--agent-muted);
-  --agent-accent: rgb(var(--theme-accent-300));
-  --agent-accent-line: rgb(var(--theme-accent-500) / .4);
-  --agent-accent-fill: rgb(var(--theme-accent-500) / .12);
-  --agent-primary: rgb(var(--theme-accent-500));
-  --agent-primary-hover: rgb(var(--theme-accent-400));
-  --agent-on-primary: rgb(var(--theme-on-accent));
-  --agent-blue: rgb(var(--theme-info-text));
-  --agent-blue-line: rgb(var(--theme-info) / .35);
-  --agent-blue-fill: rgb(var(--theme-info) / .12);
-  --agent-user-text: var(--agent-text);
-}
-:root[data-theme="jade"] body:has(#view-conversations:not(.hidden) .conversation-shell) {
-  --agent-canvas: #0e1116;
-  --agent-sidebar: #14181e;
-  --agent-panel: #171c23;
-  --agent-raised: #1d232c;
-  --agent-line: #2b333e;
-  --agent-line-strong: #3a4552;
-  --agent-text: #f1f4f7;
-  --agent-muted: #9ba6b2;
-  --agent-quiet: #8b97a6;
-  --agent-accent: #8fd3a3;
-  --agent-accent-line: #2c5a40;
-  --agent-accent-fill: #193526;
-  --agent-primary: var(--agent-accent);
-  --agent-primary-hover: #a4e3b5;
-  --agent-on-primary: var(--agent-canvas);
-  --agent-blue: #86b8e8;
-  --agent-blue-line: #274a6b;
-  --agent-blue-fill: #172b41;
-  --agent-user-text: #dceafa;
-}
-body:has(#view-conversations:not(.hidden) .conversation-shell) .app-header { min-height: 58px; background: var(--agent-sidebar); border-color: var(--agent-line); }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .app-header .app-brand { min-width: 106px; color: var(--agent-accent); }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .toolbar-project { width: min(100%, 290px); }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .toolbar-project select { min-height: 34px; color: var(--agent-text); background: var(--agent-panel); border-color: var(--agent-line); }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .app-workbench { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); min-height: 0; }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .app-sidebar { display: none; }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .workspace-content { display: flex; flex-direction: column; min-height: 0; }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .workspace-content > :not(.workspace-main) { flex-shrink: 0; }
-body:has(#view-conversations:not(.hidden) .conversation-shell) .workspace-main { flex: 1; min-height: 0; max-width: none; width: 100%; padding: 0; }
-#view-conversations:not(.hidden):has(.conversation-shell), #conversationsContent:has(.conversation-shell) { height: 100%; min-width: 0; min-height: 0; }
+/* Conversations now retain the shared application shell and page spacing. */
+#view-conversations:not(.hidden):has(.conversation-shell), #conversationsContent:has(.conversation-shell) { min-width: 0; min-height: 0; }
 .conversation-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 292px; grid-template-rows: minmax(0, 1fr); gap: 18px; min-height: 0; padding: 18px 20px; }
 .conversation-chat-column { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; padding: 0 12px; }
 .conversation-context-rail { min-width: 0; min-height: 0; padding: 15px; overflow-y: auto; border: 1px solid var(--agent-line); border-radius: 10px; background: var(--agent-panel); }

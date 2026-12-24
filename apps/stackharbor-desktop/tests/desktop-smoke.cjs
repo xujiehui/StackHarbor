@@ -127,7 +127,7 @@ async function waitFor(window, expression) {
 async function assertNoCostContent(window) {
   const content = await window.webContents.executeJavaScript(`(() => ({
     controls: document.querySelectorAll('#headerCostText, #kpiCost, #kpiCostSub, #cfgTotalBudget, #headerBudgetBar, #providerLimits, #codexRuns, #codexMinutes, #pauseUnknown, #simBudgetTripBtn, #resetBudgetAlertBtn, [name=budget]').length,
-    text: Array.from(document.querySelectorAll('.app-header, .app-sidebar, .workspace-main, .app-modal'), element => element.textContent).join('\\n'),
+    text: Array.from(document.querySelectorAll('.app-header, .app-sidebar, .workspace-main, .app-modal, .harbor-dialog, dialog.modal-surface'), element => element.textContent).join('\\n'),
   }))()`);
   assert.equal(content.controls, 0, 'Cost and budget controls must not exist');
   assert.doesNotMatch(content.text, /费用|预算|额度|美元|USD|\$\s*\d/i);
@@ -151,26 +151,54 @@ async function assertWorkbenchLayout(window, width) {
     const layout = await webContents.executeJavaScript(`(() => {
       const measure = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
       return {
+        header: measure('.app-header'),
+        footer: measure('.harbor-statusbar'),
+        workbench: measure('.app-workbench'),
         picker: measure('#projectSelect'),
-        theme: measure('#themeSelect'),
         nav: measure('.workspace-nav'),
         sidebar: measure('.app-sidebar'),
+        sidebarVisible: document.querySelector('.app-sidebar').getClientRects().length > 0,
+        pickerInSidebar: document.querySelector('.app-sidebar').contains(document.getElementById('projectSelect')),
+        themeInPage: document.getElementById('view-themes').contains(document.getElementById('themeSelect')),
         main: measure('.workspace-content'),
         actions: measure('.toolbar-actions'),
         pageWidth: document.documentElement.scrollWidth,
       };
     })()`);
-    assert.ok(layout.picker.width >= 100, `Repository picker is usable at ${width}px`);
-    assert.ok(layout.theme.width > 0 && layout.theme.right <= layout.sidebar.right);
+    assert.ok(layout.pickerInSidebar, 'Repository picker belongs to the global sidebar');
+    assert.ok(layout.themeInPage, 'Theme picker belongs to the dedicated appearance page');
     assert.ok(layout.actions.right <= width, `Actions fit at ${width}px`);
-    assert.ok(layout.picker.right < layout.actions.left, `Picker does not overlap actions at ${width}px`);
     assert.ok(layout.pageWidth <= width, `Page has no horizontal overflow at ${width}px`);
-    if (width < 820) {
-      assert.ok(layout.sidebar.bottom <= layout.main.top);
+    assert.equal(layout.workbench.top, layout.header.bottom);
+    assert.equal(layout.workbench.bottom, layout.footer.top);
+    if (width <= 860) {
+      assert.equal(layout.header.height, 47);
+      assert.equal(layout.footer.height, 28);
+      assert.equal(layout.sidebarVisible, false, `Sidebar is hidden by default at ${width}px`);
+      assert.equal(layout.main.left, 0);
+      await webContents.executeJavaScript(`document.querySelector('.app-header [data-shell-action=sidebar]').click()`);
+      await waitFor(window, `document.body.classList.contains('harbor-menu-open') && document.querySelector('.app-sidebar').getClientRects().length > 0`);
+      const menu = await webContents.executeJavaScript(`(() => {
+        const sidebar = document.querySelector('.app-sidebar').getBoundingClientRect().toJSON();
+        const picker = document.getElementById('projectSelect').getBoundingClientRect().toJSON();
+        return { sidebar, picker, shadeVisible: document.querySelector('.harbor-sidebar-shade').getClientRects().length > 0 };
+      })()`);
+      assert.equal(menu.sidebar.width, 232);
+      assert.ok(menu.picker.width >= 100, `Repository picker is usable in the mobile menu at ${width}px`);
+      assert.ok(menu.picker.left >= menu.sidebar.left && menu.picker.right <= menu.sidebar.right);
+      assert.ok(menu.sidebar.right <= width && menu.shadeVisible, `Mobile menu and backdrop fit at ${width}px`);
+      await webContents.executeJavaScript(`document.querySelector('.harbor-sidebar-shade').click()`);
+      await waitFor(window, `!document.body.classList.contains('harbor-menu-open') && !document.querySelector('.app-sidebar').getClientRects().length`);
     } else {
+      assert.equal(layout.header.height, 48);
+      assert.equal(layout.footer.height, 27);
+      const sidebarWidth = width >= 1500 ? 236 : width <= 1020 ? 176 : width <= 1190 ? 192 : 214;
+      assert.equal(layout.sidebar.width, sidebarWidth);
+      assert.equal(layout.sidebarVisible, true);
+      assert.ok(layout.picker.width >= 100, `Repository picker is usable at ${width}px`);
+      assert.ok(layout.picker.left >= layout.sidebar.left && layout.picker.right <= layout.sidebar.right);
+      assert.ok(layout.picker.bottom <= layout.nav.top, `Repository picker precedes navigation at ${width}px`);
       assert.ok(layout.sidebar.right <= layout.main.left);
-      assert.ok(layout.nav.bottom < layout.theme.top);
-      assert.ok(layout.theme.bottom <= layout.sidebar.bottom, `Theme picker visible without sidebar scrolling at ${width}x680`);
     }
   } finally {
     webContents.disableDeviceEmulation();
@@ -194,6 +222,17 @@ app.whenReady().then(async () => {
     return [initial, ...visited];
   })()`);
   assert.deepEqual(workbenchViews, [['view-home'], ['view-project'], ['view-conversations'], ['view-requirements'], ['view-queue']]);
+  const conversationSidebars = await window.webContents.executeJavaScript(`(() => {
+    switchTab('conversations');
+    const globalSidebar = document.querySelector('.app-sidebar');
+    const conversationSidebar = document.querySelector('#view-conversations .conversation-sidebar');
+    const result = { globalVisible: globalSidebar.getClientRects().length > 0,
+      conversationVisible: conversationSidebar.getClientRects().length > 0,
+      separate: !globalSidebar.contains(conversationSidebar) };
+    switchTab('queue');
+    return result;
+  })()`);
+  assert.deepEqual(conversationSidebars, { globalVisible: true, conversationVisible: true, separate: true });
   const initialAiDefaults = await window.webContents.executeJavaScript(`(() => {
     switchTab('ai-settings');
     return { defaults: getAiDefaults(), provider: document.querySelector('#aiSettingsContent [name=provider]').value,
@@ -244,6 +283,8 @@ app.whenReady().then(async () => {
   await window.webContents.executeJavaScript(`switchTab('queue')`);
   const defaultTheme = await window.webContents.executeJavaScript('document.getElementById("themeSelect").value');
   assert.equal(defaultTheme, 'jade');
+  await window.webContents.executeJavaScript(`document.querySelector('.app-header [data-shell-action=themes]').click()`);
+  await waitFor(window, `state.activeTab === 'themes' && document.getElementById('themeSelect').getClientRects().length > 0`);
   const palettes = await window.webContents.executeJavaScript(`(() => {
     const themeSelect = document.getElementById('themeSelect');
     const submitButton = document.querySelector('#newTaskForm [type="submit"]');
@@ -261,24 +302,27 @@ app.whenReady().then(async () => {
         action: getComputedStyle(submitButton).backgroundColor,
         actionText: getComputedStyle(submitButton).color,
         batchSurface: getComputedStyle(batchButton).backgroundColor,
+        batchText: getComputedStyle(batchButton).color,
         batchIconStroke: getComputedStyle(batchIcon).stroke,
         status: getComputedStyle(statusIndicator).backgroundColor,
         statusToken: getComputedStyle(document.documentElement).getPropertyValue('--theme-success-text').trim().split(' ').filter(Boolean).join(', '),
       };
     });
   })()`);
-  assert.deepEqual(palettes.map(palette => palette.theme), ['paper', 'sage', 'sand', 'jade', 'midnight', 'ocean', 'dusk']);
-  assert.deepEqual(palettes.map(palette => palette.scheme), ['light', 'light', 'light', 'dark', 'dark', 'dark', 'dark']);
+  assert.deepEqual(palettes.map(palette => palette.theme), ['jade', 'midnight', 'ocean', 'dusk', 'paper', 'sage', 'sand']);
+  assert.deepEqual(palettes.map(palette => palette.scheme), ['dark', 'dark', 'dark', 'dark', 'light', 'light', 'light']);
   const brandPalette = palettes.find(palette => palette.theme === defaultTheme);
-  assert.equal(brandPalette.surface, 'rgb(11, 18, 29)');
-  assert.equal(brandPalette.action, 'rgb(0, 194, 147)');
+  assert.equal(brandPalette.surface, 'rgb(16, 18, 20)');
+  assert.equal(brandPalette.action, 'rgb(85, 226, 178)');
   assert.equal(new Set(palettes.map(palette => palette.surface)).size, palettes.length);
   assert.equal(new Set(palettes.map(palette => palette.action)).size, palettes.length);
-  assert.equal(new Set(palettes.map(palette => palette.batchIconStroke)).size, palettes.length, 'Batch icon follows the active theme');
   for (const palette of palettes) {
+    assert.equal(palette.batchIconStroke, palette.batchText, `${palette.theme}: secondary icon inherits the button text color`);
     assert.equal(palette.status, `rgb(${palette.statusToken})`, `${palette.theme}: status follows its theme token`);
     assert.ok(contrastRatio(palette.surface, palette.text) >= 4.5, `${palette.theme}: main text contrast`);
-    assert.ok(contrastRatio(palette.action, palette.actionText) >= 4.5, `${palette.theme}: primary action contrast`);
+    const primaryActionContrast = contrastRatio(palette.action, palette.actionText);
+    assert.ok(primaryActionContrast >= 4.5,
+      `${palette.theme}: primary action contrast ${primaryActionContrast.toFixed(3)}:1 (${palette.actionText} on ${palette.action})`);
     assert.ok(contrastRatio(palette.batchSurface, palette.batchIconStroke) >= 3, `${palette.theme}: batch icon contrast`);
   }
   await window.webContents.executeJavaScript('document.querySelector("[data-preview=sand]").click()');
@@ -287,8 +331,8 @@ app.whenReady().then(async () => {
   await window.webContents.executeJavaScript('document.querySelector("[data-tab=monitor]").click()');
   await waitFor(window, 'document.getElementById("terminalLogBody").textContent.includes("暂无运行日志") && document.querySelector("[data-logfilter=tool]").disabled');
   await window.webContents.executeJavaScript('document.querySelector("[data-tab=triage]").click()');
-  await waitFor(window, 'document.getElementById("triageList").hidden && document.getElementById("triageDetail").textContent.includes("暂无验收结果")');
-  await window.webContents.executeJavaScript('document.querySelector("#triageDetail [data-empty-action]").click()');
+  await waitFor(window, 'document.getElementById("triageList").hidden && document.getElementById("harborDeliveryEmpty").textContent.includes("暂无验收结果") && !document.getElementById("deliveryReviewDialog").open');
+  await window.webContents.executeJavaScript('document.querySelector("#harborDeliveryEmpty [data-empty-action]").click()');
   await waitFor(window, 'document.querySelector("[data-tab=queue]").getAttribute("aria-current") === "true"');
   await window.webContents.executeJavaScript('document.getElementById("toggleShiftBtn").click()');
   await waitFor(window, 'document.querySelector("#projectSelect").value === "local-setup" && !document.querySelector("#toggleShiftBtn").disabled');
@@ -300,12 +344,10 @@ app.whenReady().then(async () => {
   await window.webContents.executeJavaScript('document.getElementById("returnToQueue").click()');
   await waitFor(window, `state.activeTab === 'queue' && document.getElementById('executionLimits').textContent.includes('并发上限') && !document.getElementById('cfgVerifyCmd').getClientRects().length`);
   await window.webContents.executeJavaScript(`{
-    document.querySelector('.policy-panel summary').click();
     document.querySelector('[data-tab=monitor]').click();
     document.querySelector('[data-tab=queue]').click();
   }`);
-  await waitFor(window, `!document.querySelector('.policy-panel').open`);
-  await window.webContents.executeJavaScript('document.querySelector(".policy-panel summary").click()');
+  await waitFor(window, `!document.querySelector('#view-settings #cfgVerifyCmd').getClientRects().length`);
   await assertWorkbenchLayout(window, 1024);
   await window.webContents.executeJavaScript(`{
     const selector = document.getElementById('projectSelect');
@@ -359,7 +401,7 @@ app.whenReady().then(async () => {
   await window.webContents.executeJavaScript(`switchTab('queue')`);
   const savedDraft = await window.webContents.executeJavaScript(`(async () => {
     switchTab('requirements');
-    document.querySelector('#requirementsContent button').click();
+    Array.from(document.querySelectorAll('#requirementsContent button')).find(button => button.textContent === '新建需求').click();
     const editor = document.getElementById('requirementEditor');
     const transfer = new DataTransfer();
     transfer.items.add(new File(['- [x] 完成项\\n- [ ] 导出'], '需求.md'));
@@ -394,15 +436,23 @@ app.whenReady().then(async () => {
   assert.deepEqual(savedDraft.version.sharedCriteria, ['数量一致', '排序一致']);
   assert.deepEqual(savedDraft.version.plan.map(item => item.title), ['导出']);
   await waitFor(window, `!document.getElementById('requirementEditor')`);
-  const revision = await window.webContents.executeJavaScript(`(async () => {
+  await window.webContents.executeJavaScript(`{
     switchTab('requirements');
-    document.querySelector('#requirementsContent article button').click();
+    document.querySelector('#requirementsContent [data-requirement-open]').click();
+  }`);
+  await waitFor(window, `document.querySelector('#requirementsContent .harbor-requirement-detail-dialog[open]')?.textContent.includes('原文：- [x] 完成项')`);
+  const revision = await window.webContents.executeJavaScript(`(async () => {
+    const detail = document.querySelector('#requirementsContent .harbor-requirement-detail-dialog[open]');
+    Array.from(detail.querySelectorAll('button')).find(button => button.textContent === '编辑需求 / 手工拆单').click();
     const editor = document.getElementById('requirementEditor');
     editor.querySelector('textarea').value = '新版导出';
     Array.from(editor.querySelectorAll('button')).find(button => button.textContent === '保存新版本，不入队').click();
     const saved = await desktop.loadState();
     const queue = saved.repositories[saved.selectedRepo].queue;
-    const labels = Array.from(document.querySelectorAll('#requirementsContent article summary'), summary => summary.textContent);
+    document.querySelector('#requirementsContent [data-requirement-open]').click();
+    const revisedDetail = document.querySelector('#requirementsContent .harbor-requirement-detail-dialog[open]');
+    const labels = Array.from(revisedDetail.querySelectorAll(':scope > details > summary'), summary => summary.textContent);
+    revisedDetail.close();
     switchTab('queue');
     return { labels, versions: queue.workbench.requirements[0].versions, count: queue.tasks.length };
   })()`);
@@ -490,9 +540,11 @@ app.whenReady().then(async () => {
   await waitFor(window, 'document.querySelector("#monitorRunList button") !== null');
   await assertWorkbenchLayout(window, 1024);
   await window.webContents.executeJavaScript('document.querySelector("[data-tab=triage]").click()');
-  await waitFor(window, 'document.getElementById("triageDetail").textContent.includes("+smoke test result")');
+  await waitFor(window, 'document.querySelector("#triageList [data-sel-triage]") !== null && !document.getElementById("deliveryReviewDialog").open');
   await assertWorkbenchLayout(window, 1024);
   await assertWorkbenchLayout(window, 720);
+  await window.webContents.executeJavaScript('document.querySelector("#triageList [data-sel-triage]").click()');
+  await waitFor(window, 'document.getElementById("deliveryReviewDialog").open && document.getElementById("deliveryReviewDialog").parentElement === document.body && document.getElementById("triageDetail").textContent.includes("+smoke test result")');
   await window.webContents.executeJavaScript(`{
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', metaKey: true }));
     document.getElementById('discardTaskBtn').click();
@@ -517,15 +569,21 @@ app.whenReady().then(async () => {
   const [mergedTask] = loadSavedTasks();
   assert.equal(mergedTask.status, 'merged');
   assert.equal(mergedTask.worktree, null);
+  await window.webContents.executeJavaScript('document.querySelector("#deliveryReviewDialog [data-shell-action=delivery-close]").click()');
+  await waitFor(window, '!document.getElementById("deliveryReviewDialog").open');
   await window.webContents.executeJavaScript('document.querySelector("[data-tfilter=ready_for_review]").click()');
   await waitFor(window, `document.getElementById('triageList').hidden &&
-    document.getElementById('triageDetail').textContent.includes('当前筛选下没有任务') &&
+    document.getElementById('harborDeliveryEmpty').textContent.includes('当前筛选下没有任务') &&
+    !document.getElementById('deliveryReviewDialog').open &&
     document.querySelector('[data-tfilter=all] [data-filter-count]').textContent === '1' &&
     document.querySelector('[data-tfilter=ready_for_review] [data-filter-count]').textContent === '0'`);
-  await window.webContents.executeJavaScript('document.querySelector("#triageDetail [data-empty-action]").click()');
+  await window.webContents.executeJavaScript('document.querySelector("#harborDeliveryEmpty [data-empty-action]").click()');
   await waitFor(window, `!document.getElementById('triageList').hidden &&
-    document.getElementById('triageDetail').textContent.includes('已合入本地') &&
+    document.querySelector('#triageList [data-sel-triage]') !== null &&
     document.activeElement.dataset.tfilter === 'all'`);
+  await window.webContents.executeJavaScript('document.querySelector("#triageList [data-sel-triage]").click()');
+  await waitFor(window, 'document.getElementById("deliveryReviewDialog").open && document.getElementById("triageDetail").textContent.includes("已合入本地")');
+  await window.webContents.executeJavaScript('document.querySelector("#deliveryReviewDialog [data-shell-action=delivery-close]").click()');
   await window.webContents.executeJavaScript(`{
     const selector = document.getElementById('projectSelect');
     selector.value = 'saas-billing-web';
@@ -617,8 +675,9 @@ app.whenReady().then(async () => {
   assert.deepEqual(await window.webContents.executeJavaScript('[...activeTaskSelection]'), ['T-03']);
   await window.webContents.executeJavaScript(`{
     switchTab('requirements');
+    document.querySelector('#requirementsContent [aria-label="展开或收起快速录入"]').click();
     document.querySelector('#requirementsContent textarea').value = '计划等待期另存';
-    document.querySelector('#requirementsContent section button:last-child').click();
+    document.querySelector('#requirementsContent .harbor-requirement-quick-save').click();
     switchTab('queue');
   }`);
   for (const [label, condition] of [['暂停计划', 'activeSchedule?.paused'], ['恢复计划', 'activeSchedule?.paused === false'], ['取消计划', '!backgroundActive']]) {
