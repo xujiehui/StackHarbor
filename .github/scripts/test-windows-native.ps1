@@ -13,6 +13,7 @@ $accountName = 'sh-ci-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $testRoot = Join-Path $env:RUNNER_TEMP $accountName
 $nodeDirectory = Join-Path $testRoot 'tools/node'
 $copiedGitDirectory = Join-Path $testRoot 'tools/git'
+$commandFile = Join-Path $testRoot 'run-native-tests.ps1'
 $outputFile = Join-Path $testRoot 'output.log'
 $errorFile = Join-Path $testRoot 'error.log'
 $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString('N') + 'aA!7') -AsPlainText -Force
@@ -40,13 +41,6 @@ try {
         & robocopy.exe $sourceDirectory $destinationDirectory /E /COPY:DAT /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -gt 7) { throw "Could not copy the disposable Git runtime directory: $directoryName." }
     }
-    & icacls.exe $testRoot /inheritance:r /grant:r "${accountName}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture ACL.' }
-    # The disposable account owns the fixture root; copied tool files only
-    # need the explicit ACL above and must retain the hosted-image owner.
-    & icacls.exe $testRoot /setowner $accountName /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture root owner.' }
-
     $commands = @(
         '$ErrorActionPreference = ''Stop''',
         'Get-ChildItem Env: | Where-Object Name -Match ''TOKEN|SECRET|PASSWORD|API_KEY'' | Remove-Item',
@@ -69,14 +63,24 @@ try {
         ('& ' + (Quote-PowerShellString (Join-Path $nodeDirectory 'npm.cmd')) + ' run test:isolation'),
         'exit $LASTEXITCODE'
     )
-    $encodedCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($commands -join "`r`n")))
+    # Credential-based Start-Process has a short command-line limit on Windows.
+    # Run the disposable-user script from a file instead of using EncodedCommand.
+    [IO.File]::WriteAllText($commandFile, ($commands -join "`r`n"), [Text.Encoding]::Unicode)
+    & icacls.exe $testRoot /inheritance:r /grant:r "${accountName}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture ACL.' }
+    # The disposable account owns the fixture root; copied tool files only
+    # need the explicit ACL above and must retain the hosted-image owner.
+    & icacls.exe $testRoot /setowner $accountName /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture root owner.' }
+
     $credential = [PSCredential]::new(".\$accountName", $password)
-    $process = Start-Process powershell.exe -ArgumentList '-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedCommand `
+    $process = Start-Process powershell.exe -ArgumentList '-NoLogo', '-NoProfile', '-NonInteractive', '-File', $commandFile `
         -Credential $credential -LoadUserProfile -Wait -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $outputFile -RedirectStandardError $errorFile
     if (Test-Path $outputFile) { Get-Content $outputFile }
     if (Test-Path $errorFile) { Get-Content $errorFile }
     if ($process.ExitCode -ne 0) { throw 'Non-elevated native Windows security tests failed.' }
 } finally {
+    Remove-Item $commandFile -Force -ErrorAction SilentlyContinue
     if ($accountCreated) { Remove-LocalUser -Name $accountName -ErrorAction SilentlyContinue }
 }
