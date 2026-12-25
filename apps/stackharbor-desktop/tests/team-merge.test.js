@@ -391,6 +391,19 @@ macGitTest('an explicit base must be a full commit and an ancestor of all verifi
   assert.equal(git('worktree', 'list', '--porcelain'), originalWorktrees);
 });
 
-test('team Git refuses to execute without macOS isolation', { skip: process.platform === 'darwin' }, () => {
-  assert.throws(() => wrapTeamGit(process.cwd(), ['status']), /requires macOS sandbox-exec/);
+test('team Git requires native isolation and refuses writes to the source repository', context => {
+  if (!['darwin', 'linux', 'win32'].includes(process.platform)) {
+    assert.throws(() => wrapTeamGit(process.cwd(), ['status']), /requires an available native isolation backend/);
+    return;
+  }
+
+  const { repoPath } = makeRepository(context);
+  const invocation = wrapTeamGit(repoPath, ['status']);
+  if (process.platform === 'darwin') {
+    assert.equal(invocation.command, '/usr/bin/sandbox-exec');
+  } else {
+    assert.equal(invocation.command, process.execPath);
+    assert.equal(invocation.args[0], require.resolve('../src/team-git-runner'));
+  }
+  assert.throws(() => wrapTeamGit(repoPath, ['add', '-A', '--', '.']), /managed task worktree/);
 });

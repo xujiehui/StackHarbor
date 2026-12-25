@@ -61,6 +61,9 @@ function createFixture(context, source) {
   const repoPath = fs.realpathSync(fixture);
   const git = (...args) => execFileSync('git', args, { cwd: repoPath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   execFileSync('git', ['init', '-b', 'main'], { cwd: repoPath, stdio: 'ignore' });
+  // The simulated CLI does not inherit the test process's Git identity variables.
+  git('config', '--local', 'user.name', process.env.GIT_AUTHOR_NAME);
+  git('config', '--local', 'user.email', process.env.GIT_AUTHOR_EMAIL);
   fs.writeFileSync(path.join(repoPath, 'README.md'), 'initial\n');
   git('add', 'README.md');
   git('commit', '-m', 'Initial');
@@ -146,7 +149,7 @@ test('CLI 已提交且没有待提交改动时保留原文案，不创建额外�
   const { engine, git, config } = createFixture(context, `
     touch result.txt
     git add result.txt
-    git commit -m 'feat: save verified result'`);
+    git -c user.useConfigOnly=true commit -m 'feat: save verified result'`);
   const result = await engine.runLocalTask({ id: 'T-03', runtime: 'codex', title: '保存验证结果' }, config);
   assert.equal(result.status, 'pr_ready', result.reason);
   assert.equal(git('show', '-s', '--format=%s', result.commitSha), 'feat: save verified result');

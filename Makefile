@@ -1,5 +1,6 @@
 PNPM ?= npx --yes pnpm@10.34.10
 SQLC ?= $(shell go env GOPATH)/bin/sqlc
+CHECK_TEST_SCRIPT ?= test
 
 .PHONY: check check-go check-ts sqlc api-types mock test-db
 
@@ -14,7 +15,7 @@ check-ts:
 	$(PNPM) check:api
 	$(PNPM) exec openapi-typescript docs/openapi.yaml -o packages/core/src/api/schema.d.ts --check
 	$(PNPM) typecheck
-	$(PNPM) test
+	$(PNPM) $(CHECK_TEST_SCRIPT)
 
 sqlc:
 	cd server && "$(SQLC)" generate

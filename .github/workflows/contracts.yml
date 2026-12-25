@@ -33,7 +33,8 @@ jobs:
       - run: npx --yes pnpm@10.34.10 install --frozen-lockfile --ignore-scripts
       - run: go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
       - run: make sqlc && git diff --exit-code -- server/pkg/db/generated
-      - run: make check
+      # Desktop tests run with native prerequisites in build-desktop.yml.
+      - run: make check CHECK_TEST_SCRIPT=test:contracts
       - run: make test-db
         env:
           AGENTHUB_TEST_DATABASE_URL: postgres://agenthub:agenthub_test_only@127.0.0.1:5432/agenthub_test?sslmode=disable
