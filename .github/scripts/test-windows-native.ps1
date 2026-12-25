@@ -63,15 +63,18 @@ try {
         ('& ' + (Quote-PowerShellString (Join-Path $nodeDirectory 'npm.cmd')) + ' run test:isolation'),
         'exit $LASTEXITCODE'
     )
-    # Credential-based Start-Process has a short command-line limit on Windows.
-    # Run the disposable-user script from a file instead of using EncodedCommand.
-    [IO.File]::WriteAllText($commandFile, ($commands -join "`r`n"), [Text.Encoding]::Unicode)
     & icacls.exe $testRoot /inheritance:r /grant:r "${accountName}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture ACL.' }
     # The disposable account owns the fixture root; copied tool files only
     # need the explicit ACL above and must retain the hosted-image owner.
     & icacls.exe $testRoot /setowner $accountName /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture root owner.' }
+    # Create the child-user script after the fixture ACL is in place so it
+    # inherits the disposable account's read permission rather than the
+    # hosted runner's temporary-directory ACL.
+    [IO.File]::WriteAllText($commandFile, ($commands -join "`r`n"), [Text.Encoding]::Unicode)
+    & icacls.exe $commandFile /grant:r "${accountName}:R" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not grant the disposable user access to the test script.' }
 
     $credential = [PSCredential]::new(".\$accountName", $password)
     $process = Start-Process powershell.exe -ArgumentList '-NoLogo', '-NoProfile', '-NonInteractive', '-File', $commandFile `
