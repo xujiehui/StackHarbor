@@ -31,15 +31,21 @@ try {
 
     # Sandboxed tests must not need WRITE_DAC on the runner's shared tool installations.
     Copy-Item -Path (Join-Path (Split-Path $nodeExecutable -Parent) '*') -Destination $nodeDirectory -Recurse -Force
-    # git.exe, sh.exe and their DLLs are sufficient for the fixture. The Git
-    # launcher executables cannot have their owner changed on the hosted image,
-    # so do not copy them into the disposable tool installation.
-    & robocopy.exe $gitDirectory $copiedGitDirectory /E /COPY:DAT /XJ /XF git-bash.exe git-cmd.exe /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -gt 7) { throw 'Could not copy the disposable Git runtime.' }
+    # Copy only the Git runtime directories. Root-level launchers, installer
+    # metadata and license files on the hosted image cannot have their owner
+    # changed, and none of them are needed by git.exe or sh.exe.
+    foreach ($directoryName in @('cmd', 'etc', 'mingw64', 'usr')) {
+        $sourceDirectory = Join-Path $gitDirectory $directoryName
+        $destinationDirectory = Join-Path $copiedGitDirectory $directoryName
+        & robocopy.exe $sourceDirectory $destinationDirectory /E /COPY:DAT /XJ /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -gt 7) { throw "Could not copy the disposable Git runtime directory: $directoryName." }
+    }
     & icacls.exe $testRoot /inheritance:r /grant:r "${accountName}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture ACL.' }
-    & icacls.exe $testRoot /setowner $accountName /T /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture owner.' }
+    # The disposable account owns the fixture root; copied tool files only
+    # need the explicit ACL above and must retain the hosted-image owner.
+    & icacls.exe $testRoot /setowner $accountName /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture root owner.' }
 
     $commands = @(
         '$ErrorActionPreference = ''Stop''',

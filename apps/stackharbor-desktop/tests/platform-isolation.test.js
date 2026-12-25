@@ -107,7 +107,8 @@ nativeTest('native restricted Git runs real hooks without modifying the source b
     const isolatedGlobalGitConfig = process.platform === 'win32' ? 'NUL' : '/dev/null';
     for (const [name, value] of Object.entries({ GIT_AUTHOR_NAME: 'Isolation Fixture', GIT_COMMITTER_NAME: 'Isolation Fixture',
       GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
-      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: isolatedGlobalGitConfig, HOME: isolatedGitHome })) {
+      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: isolatedGlobalGitConfig, HOME: isolatedGitHome,
+      XDG_CONFIG_HOME: path.join(isolatedGitHome, '.config') })) {
       const previous = process.env[name];
       process.env[name] = value;
       context.after(() => { if (previous === undefined) delete process.env[name]; else process.env[name] = previous; });
