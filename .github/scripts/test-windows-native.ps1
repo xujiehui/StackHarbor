@@ -12,6 +12,9 @@ $gitDirectory = Split-Path (Split-Path $gitExecutable -Parent) -Parent
 $accountName = 'sh-ci-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $testRoot = Join-Path $env:RUNNER_TEMP $accountName
 $nodeDirectory = Join-Path $testRoot 'tools/node'
+$testTempDirectory = Join-Path $testRoot 'temp'
+$goCacheDirectory = Join-Path $testRoot 'go-cache'
+$goModuleCacheDirectory = Join-Path $testRoot 'go-modules'
 $commandFile = Join-Path $testRoot 'run-native-tests.ps1'
 $outputFile = Join-Path $testRoot 'output.log'
 $errorFile = Join-Path $testRoot 'error.log'
@@ -38,10 +41,10 @@ try {
         '$env:HOME = $env:USERPROFILE',
         '$env:APPDATA = [Environment]::GetFolderPath(''ApplicationData'')',
         '$env:LOCALAPPDATA = [Environment]::GetFolderPath(''LocalApplicationData'')',
-        '$env:TEMP = Join-Path $env:LOCALAPPDATA ''Temp''',
+        ('$env:TEMP = ' + (Quote-PowerShellString $testTempDirectory)),
         '$env:TMP = $env:TEMP',
-        '$env:GOCACHE = Join-Path $env:LOCALAPPDATA ''go-cache''',
-        '$env:GOMODCACHE = Join-Path $env:LOCALAPPDATA ''go-modules''',
+        ('$env:GOCACHE = ' + (Quote-PowerShellString $goCacheDirectory)),
+        ('$env:GOMODCACHE = ' + (Quote-PowerShellString $goModuleCacheDirectory)),
         'New-Item -ItemType Directory -Force -Path $env:TEMP, $env:GOCACHE, $env:GOMODCACHE | Out-Null',
         ('$env:PATH = ' + (Quote-PowerShellString ($nodeDirectory + ';' + (Join-Path $gitDirectory 'cmd') + ';')) + ' + $env:PATH'),
         '$env:GOFLAGS = ''-buildvcs=false''',
@@ -60,6 +63,9 @@ try {
     # need the explicit ACL above and must retain the hosted-image owner.
     & icacls.exe $testRoot /setowner $accountName /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture root owner.' }
+    # Keep all Go and Windows test temporary state under the owner-controlled
+    # disposable root. Do not depend on profile loading or runner TEMP ACLs.
+    New-Item -ItemType Directory -Force -Path $testTempDirectory, $goCacheDirectory, $goModuleCacheDirectory | Out-Null
     # Create the child-user script after the fixture ACL is in place so it
     # inherits the disposable account's read permission rather than the
     # hosted runner's temporary-directory ACL.

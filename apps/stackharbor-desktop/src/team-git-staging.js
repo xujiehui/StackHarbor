@@ -262,18 +262,27 @@ function configPathValue(value) {
 function configurationSources(environment, gitExecutable) {
   const candidates = [];
   const executableDirectory = path.dirname(gitExecutable);
-  if (process.platform === 'win32') {
-    const gitRoot = /^bin$/i.test(path.basename(executableDirectory)) && /^mingw(?:32|64)$/i.test(path.basename(path.dirname(executableDirectory)))
-      ? path.dirname(path.dirname(executableDirectory))
-      : /^(?:cmd|bin)$/i.test(path.basename(executableDirectory)) ? path.dirname(executableDirectory) : null;
-    if (!gitRoot) throw stagingFailure('Unsupported Windows Git installation layout; the system configuration cannot be located safely.');
-    candidates.push(path.join(gitRoot, 'etc', 'gitconfig'), path.join(gitRoot, 'mingw64', 'etc', 'gitconfig'),
-      path.join(environment.ProgramData || path.join(path.parse(environment.SystemRoot || 'C:\\Windows').root, 'ProgramData'), 'Git', 'config'));
-  } else candidates.push('/etc/gitconfig', path.resolve(executableDirectory, '..', 'etc', 'gitconfig'));
+  const isNullConfiguration = filename => process.platform === 'win32' ? /^NUL$/i.test(filename) : filename === '/dev/null';
+  if (environment.GIT_CONFIG_NOSYSTEM !== '1' && environment.GIT_CONFIG_SYSTEM && !isNullConfiguration(environment.GIT_CONFIG_SYSTEM)) {
+    candidates.push(path.resolve(environment.GIT_CONFIG_SYSTEM));
+  } else if (environment.GIT_CONFIG_NOSYSTEM !== '1' && !environment.GIT_CONFIG_SYSTEM) {
+    if (process.platform === 'win32') {
+      const gitRoot = /^bin$/i.test(path.basename(executableDirectory)) && /^mingw(?:32|64)$/i.test(path.basename(path.dirname(executableDirectory)))
+        ? path.dirname(path.dirname(executableDirectory))
+        : /^(?:cmd|bin)$/i.test(path.basename(executableDirectory)) ? path.dirname(executableDirectory) : null;
+      if (!gitRoot) throw stagingFailure('Unsupported Windows Git installation layout; the system configuration cannot be located safely.');
+      candidates.push(path.join(gitRoot, 'etc', 'gitconfig'), path.join(gitRoot, 'mingw64', 'etc', 'gitconfig'),
+        path.join(environment.ProgramData || path.join(path.parse(environment.SystemRoot || 'C:\\Windows').root, 'ProgramData'), 'Git', 'config'));
+    } else candidates.push('/etc/gitconfig', path.resolve(executableDirectory, '..', 'etc', 'gitconfig'));
+  }
   const home = environment.HOME || environment.USERPROFILE;
-  const configurationHome = environment.XDG_CONFIG_HOME || (home && path.join(home, '.config'));
-  if (configurationHome) candidates.push(path.join(configurationHome, 'git', 'config'));
-  if (home) candidates.push(path.join(home, '.gitconfig'));
+  if (environment.GIT_CONFIG_GLOBAL) {
+    if (!isNullConfiguration(environment.GIT_CONFIG_GLOBAL)) candidates.push(path.resolve(environment.GIT_CONFIG_GLOBAL));
+  } else {
+    const configurationHome = environment.XDG_CONFIG_HOME || (home && path.join(home, '.config'));
+    if (configurationHome) candidates.push(path.join(configurationHome, 'git', 'config'));
+    if (home) candidates.push(path.join(home, '.gitconfig'));
+  }
   return [...new Set(candidates.filter(Boolean).map(filename => path.resolve(filename)))];
 }
 

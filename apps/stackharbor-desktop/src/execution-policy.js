@@ -156,7 +156,8 @@ function getMacOsCertificateLock() {
 function childEnvironment(phase, provider = phase, credentialSource = 'default') {
   const names = [...common];
   if (phase === 'git' || phase === 'publish') {
-    names.push('GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL', 'SSH_AUTH_SOCK');
+    names.push('GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL',
+      'GIT_CONFIG_NOSYSTEM', 'GIT_CONFIG_SYSTEM', 'GIT_CONFIG_GLOBAL', 'SSH_AUTH_SOCK');
   }
   if (phase === 'publish') names.push('GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_CONFIG_DIR');
   const cli = ['agent', 'review', 'claude', 'codex'].includes(phase) ? provider : null;
