@@ -31,10 +31,10 @@ try {
 
     # Sandboxed tests must not need WRITE_DAC on the runner's shared tool installations.
     Copy-Item -Path (Join-Path (Split-Path $nodeExecutable -Parent) '*') -Destination $nodeDirectory -Recurse -Force
-    # git.exe, sh.exe and their DLLs are sufficient for the fixture. git-bash.exe
-    # is only an interactive launcher and cannot have its owner changed on the
-    # hosted image, so do not copy it into the disposable tool installation.
-    & robocopy.exe $gitDirectory $copiedGitDirectory /E /COPY:DAT /XJ /XF git-bash.exe /NFL /NDL /NJH /NJS /NP | Out-Null
+    # git.exe, sh.exe and their DLLs are sufficient for the fixture. The Git
+    # launcher executables cannot have their owner changed on the hosted image,
+    # so do not copy them into the disposable tool installation.
+    & robocopy.exe $gitDirectory $copiedGitDirectory /E /COPY:DAT /XJ /XF git-bash.exe git-cmd.exe /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -gt 7) { throw 'Could not copy the disposable Git runtime.' }
     & icacls.exe $testRoot /inheritance:r /grant:r "${accountName}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /T /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Could not set the disposable fixture ACL.' }
