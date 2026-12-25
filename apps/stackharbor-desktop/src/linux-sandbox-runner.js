@@ -47,7 +47,7 @@ async function run() {
   fileSystem.accessSync(seccompExecutable, fileSystem.constants.X_OK);
   const restrictedNetwork = Array.isArray(request.networkDomains);
   const systemReadPaths = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc/ssl', '/etc/pki', '/etc/ca-certificates',
-    '/etc/ld.so.cache', '/etc/nsswitch.conf', '/etc/hosts', '/etc/resolv.conf', '/etc/passwd', '/etc/group', '/etc/localtime'];
+    '/etc/ld.so.cache', '/etc/nsswitch.conf', '/etc/hosts', '/etc/resolv.conf', '/etc/passwd', '/etc/group', '/etc/localtime', '/tmp'];
   const config = {
     filesystem: {
       default: 'deny',
@@ -103,6 +103,11 @@ async function run() {
     const wrapped = await manager.wrapWithSandboxArgv(command, '/bin/sh', config, controller.signal, cwd);
     if (!wrapped.argv?.length || controller.signal.aborted) throw new Error('Sandbox wrapping failed.');
     const environment = { ...process.env, ...wrapped.env };
+    // The wrapper starts a shell before the seccomp helper. Do not let shell
+    // startup files execute outside the helper's namespace and restrictions.
+    delete environment.BASH_ENV;
+    delete environment.ENV;
+    delete environment.ZDOTDIR;
     delete environment.ELECTRON_RUN_AS_NODE;
     delete environment.NODE_OPTIONS;
     delete environment.NODE_PATH;

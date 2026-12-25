@@ -110,6 +110,8 @@ nativeTest('native restricted Git runs real hooks without modifying the source b
     }
     const trustedGit = (...args) => execFileSync('git', args, { cwd: repository, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
     trustedGit('init', '-b', 'main');
+    // Prevent runner-wide Git configuration from creating per-worktree config.
+    trustedGit('config', 'extensions.worktreeConfig', 'false');
     trustedGit('config', 'index.version', '2');
     trustedGit('commit', '--allow-empty', '-m', 'Fixture baseline');
     const initialCommit = trustedGit('rev-parse', 'HEAD');

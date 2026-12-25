@@ -16,6 +16,10 @@ const commonFiles = new Set(['HEAD', 'config', 'description', 'packed-refs', 'in
   'FETCH_HEAD', 'MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'AUTO_MERGE', 'COMMIT_EDITMSG', 'SQUASH_MSG', 'shallow']);
 const commonDirectories = new Set(['refs', 'logs', 'hooks', 'info', 'branches', 'worktrees']);
 const mergeFiles = new Set(['index', 'ORIG_HEAD', 'MERGE_HEAD', 'MERGE_MSG', 'MERGE_MODE', 'AUTO_MERGE', 'SQUASH_MSG']);
+const linuxSandboxSyntheticEntries = Object.freeze([
+  '/.bash_profile', '/.bashrc', '/.gitconfig', '/.gitmodules', '/.idea', '/.mcp.json',
+  '/.profile', '/.ripgreprc', '/.vscode', '/.zprofile', '/.zshrc',
+]);
 
 // Deliberately unsupported rather than silently discarding configuration or hooks.
 const unsupportedConfigurations = Object.freeze(['config includes/conditional includes', 'relative core.hooksPath',
@@ -188,6 +192,16 @@ function copyMetadataTree(source, destination, options = {}) {
     else createExclusiveFile(filename, entry.contents, (entry.fingerprint.mode & 0o100) ? 0o700 : 0o600);
   }
   return snapshot;
+}
+
+function excludeLinuxSandboxSyntheticEntries(commonDirectory) {
+  if (process.platform !== 'linux') return;
+  const filename = path.join(commonDirectory, 'info', 'exclude');
+  fileSystem.mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
+  const existing = fileSystem.existsSync(filename) ? fileSystem.readFileSync(filename, 'utf8') : '';
+  const suffix = linuxSandboxSyntheticEntries.join('\n');
+  const contents = existing ? `${existing.endsWith('\n') ? existing : `${existing}\n`}${suffix}\n` : `${suffix}\n`;
+  fileSystem.writeFileSync(filename, contents, { mode: 0o600 });
 }
 
 function snapshotsEqual(first, second, compareIdentity = true) {
@@ -378,6 +392,9 @@ function populateStaging(request, options, operation, externalIndex, stageDirect
   const commonDirectory = path.join(stageDirectory, 'common');
   fileSystem.mkdirSync(commonDirectory, { mode: 0o700 });
   const originalSnapshot = copyMetadataTree(operation.repository.commonDirectory, commonDirectory);
+  // sandbox-runtime mounts protected dotfiles as /dev/null inside Linux worktrees;
+  // ignore those synthetic entries in the private Git view so `git add -A` can run.
+  excludeLinuxSandboxSyntheticEntries(commonDirectory);
   const objectsDirectory = path.join(commonDirectory, 'objects');
   fileSystem.mkdirSync(objectsDirectory, { mode: 0o700 });
   const originalObjects = requireCanonicalDirectory(path.join(operation.repository.commonDirectory, 'objects'));
@@ -397,7 +414,10 @@ function populateStaging(request, options, operation, externalIndex, stageDirect
   configurationParts.push(textContents(repositoryConfig));
   for (const [key, value] of parseConfiguration(repositoryConfig)) settings.set(key, value);
   for (const [key, value] of settings) {
-    if (key.startsWith('extensions.') && !(key === 'extensions.objectformat' && ['sha1', 'sha256'].includes(value))) throw stagingFailure('Unsupported Git repository extension.');
+    const disabledWorktreeConfig = key === 'extensions.worktreeconfig' && ['false', 'no', 'off', '0'].includes(value.toLowerCase());
+    if (key.startsWith('extensions.') && !(key === 'extensions.objectformat' && ['sha1', 'sha256'].includes(value)) && !disabledWorktreeConfig) {
+      throw stagingFailure('Unsupported Git repository extension.');
+    }
     if (['core.splitindex', 'core.sparsecheckout', 'core.sparsecheckoutcone', 'index.sparse', 'core.bare'].includes(key) && !['false', 'no', 'off', '0'].includes(value.toLowerCase())) {
       throw stagingFailure('Bare, split-index and sparse repositories are unsupported.');
     }
@@ -703,15 +723,20 @@ function validateReflog(stage, change, taskReference) {
   if (!change.contents.subarray(0, previousContents.length).equals(previousContents)) throw stagingFailure('Task reflogs must preserve their original prefix.');
   const appended = textContents(change.contents.subarray(previousContents.length));
   const hashLength = stage.hashAlgorithm === 'sha256' ? 64 : 40;
-  const pattern = new RegExp(`^([a-f0-9]{${hashLength}}) ([a-f0-9]{${hashLength}}) [^\\x00-\\x1f<>]+ <[^\\x00-\\x1f<>]*> [0-9]+ [+-][0-9]{4}\\t[^\\x00-\\x1f]*$`);
   if (!appended.endsWith('\n')) throw stagingFailure('A staged task reflog is truncated.');
   const referenceName = `refs/heads/${stage.operation.target.branchName}`;
   let lastObject = stage.originalSnapshot.get(referenceName)?.contents
     ? readObjectReference(stage.originalSnapshot.get(referenceName).contents, stage.hashAlgorithm)
     : readPackedReference(stage.originalSnapshot.get('packed-refs')?.contents, referenceName, stage.hashAlgorithm) || '0'.repeat(hashLength);
+  // Git may omit the tabbed message field in a linked-worktree HEAD reflog.
+  const isLinkedWorktreeHeadReflog = change.relative.endsWith('/logs/HEAD');
+  const reflogMessage = isLinkedWorktreeHeadReflog ? '(?:\\t[^\\x00-\\x1f]*)?' : '\\t[^\\x00-\\x1f]*';
+  const pattern = new RegExp(`^([a-f0-9]{${hashLength}}) ([a-f0-9]{${hashLength}}) [^\\x00-\\x1f<>]+ <[^\\x00-\\x1f<>]*> [0-9]+ [+-][0-9]{4}${reflogMessage}$`);
   for (const line of appended.slice(0, -1).split('\n')) {
     const match = pattern.exec(line);
-    if (!match || (lastObject && match[1] !== lastObject)) throw stagingFailure('Invalid staged task reflog transition.');
+    if (!match || (lastObject && match[1] !== lastObject)) {
+      throw stagingFailure('Invalid staged task reflog transition.');
+    }
     lastObject = match[2];
   }
   if (lastObject !== taskReference) throw stagingFailure('The staged task reflog does not end at the task branch tip.');
