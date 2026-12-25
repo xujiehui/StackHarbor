@@ -123,6 +123,8 @@ test('metadata copying never copies objects and retains real hook bytes and exec
   assert.equal(stage.environment.GIT_WORK_TREE, fixture.worktreePath);
   assert.equal(stage.environment.GIT_OBJECT_DIRECTORY, stage.objectsDirectory);
   assert.equal(JSON.parse(stage.environment.GIT_ALTERNATE_OBJECT_DIRECTORIES), path.join(fixture.commonDirectory, 'objects'));
+  assert.equal(stage.environment.GIT_CONFIG_KEY_0, 'extensions.worktreeConfig');
+  assert.equal(stage.environment.GIT_CONFIG_VALUE_0, 'false');
   assert.equal(stage.environment.GIT_INDEX_FILE, undefined);
 });
 

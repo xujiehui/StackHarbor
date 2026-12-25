@@ -472,6 +472,9 @@ function populateStaging(request, options, operation, externalIndex, stageDirect
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_SYSTEM: path.join(stageDirectory, 'no-system-config'),
     GIT_CONFIG_GLOBAL: path.join(stageDirectory, 'no-global-config'), GIT_OPTIONAL_LOCKS: '0', GIT_NO_LAZY_FETCH: '1',
     GIT_TERMINAL_PROMPT: '0', GIT_MERGE_AUTOEDIT: 'no', GIT_ATTR_NOSYSTEM: '1', GIT_NO_REPLACE_OBJECTS: '1',
+    // Team Git does not support per-worktree config. Make the setting explicit
+    // after all config files so runner-wide Git settings cannot add config.worktree.
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'extensions.worktreeConfig', GIT_CONFIG_VALUE_0: 'false',
     TMPDIR: temporaryDirectory, TMP: temporaryDirectory, TEMP: temporaryDirectory });
   if (externalIndex) environment.GIT_INDEX_FILE = privateIndex;
   const stage = { request, operation, stageDirectory, commonDirectory, metadataDirectory, objectsDirectory,
